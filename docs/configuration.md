@@ -55,6 +55,42 @@ An account, token or contract that nothing refers to gets a warning on stderr be
 | `address:@name` or `@name` | `@alice` |
 | `void` | `void` |
 
+### Environment variables
+
+`contracts.wasm`, `contracts.constructor` arguments, and `calls.args` expand environment variables after the TOML is parsed (never in TOML keys, so a variable cannot alter the file's structure):
+
+- `${VAR}` expands `VAR` and fails with an error naming it if unset.
+- `${VAR:-default}` uses `default` when `VAR` is unset or empty (`default` may itself contain `${...}`).
+- `$${` writes a literal `${` without expanding it.
+
+For example, in `sorometer.toml`:
+
+```toml
+[[contracts]]
+name = "vault"
+wasm = "${WASM_DIR:-target/wasm32v1-none/release}/vault.wasm"
+constructor = ["@usdc", "i128:${CAP:-1_000_000}"]
+
+[[calls]]
+name = "deposit"
+contract = "vault"
+function = "deposit"
+args = ["@alice", "i128:${DEPOSIT_AMOUNT:-500_000}"]
+```
+
+In GitHub Actions CI, pass values via `env:` when profiling a custom build directory or matrix variant:
+
+```yaml
+- run: stellar contract build --out-dir dist/wasm
+- uses: sorocon-labs/sorometer@main
+  env:
+    WASM_DIR: dist/wasm
+    DEPOSIT_AMOUNT: "1_000_000"
+  with:
+    config: sorometer.toml
+    budget: sorometer-budget.toml
+```
+
 ## Budget file
 
 Per-call caps, checked with `--budget`:

@@ -2,7 +2,7 @@
 
 Label: `module:scenario`
 
-Parses and validates `sorometer.toml` and the `type:value` argument syntax.
+Parses and validates `sorometer.toml`, expands `${VAR}` / `${VAR:-default}` environment variables in WASM paths and arguments, and parses the `type:value` argument syntax.
 
 | Path | What it holds |
 |---|---|
