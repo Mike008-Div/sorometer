@@ -1,0 +1,37 @@
+[package]
+name = "sorometer-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sorometer-core = { path = "../crates/sorometer-core" }
+sorometer-report = { path = "../crates/sorometer-report" }
+
+# Needs a nightly compiler, so it is not a member of the main workspace.
+[workspace]
+
+[[bin]]
+name = "parse_arg"
+path = "fuzz_targets/parse_arg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scenario"
+path = "fuzz_targets/scenario.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "budget"
+path = "fuzz_targets/budget.rs"
+test = false
+doc = false
+bench = false

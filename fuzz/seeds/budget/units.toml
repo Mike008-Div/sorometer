@@ -1,0 +1,12 @@
+[calls."*"]
+instructions = "5_000_000"
+mem_bytes = "1.5 MB"
+read_bytes = "2 KB"
+
+[calls."swap_*"]
+write_bytes = "64 KiB"
+events_bytes = "300 B"
+fee = "0.5 XLM"
+
+[calls."swap_multi_*"]
+fee = "300 stroops"
