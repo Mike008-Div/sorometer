@@ -57,6 +57,10 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
           stellar contract build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: example-contracts
+          path: examples/target/wasm32v1-none/release/*.wasm
       - name: Run sorometer through the action
         id: sorometer
         uses: ./
@@ -140,6 +144,60 @@ jobs:
         with:
           name: sorometer-report
           path: sorometer-report.json
+
+  action:
+    name: Run the action (${{ matrix.os }})
+    # Takes the contracts from there, so they are built only once.
+    needs: examples
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # For when the action has to compile sorometer. Otherwise it has a cache of its own.
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v8
+        with:
+          name: example-contracts
+          path: examples/target/wasm32v1-none/release
+      - name: Run sorometer through the action
+        id: sorometer
+        uses: ./
+        with:
+          config: examples/sorometer.toml
+          budget: examples/budget.toml
+      - name: Outputs on success
+        env:
+          FAILED: ${{ steps.sorometer.outputs.failed }}
+          FINDINGS: ${{ steps.sorometer.outputs.findings }}
+        run: |
+          test "$FAILED" = false
+          [[ "$FINDINGS" =~ ^[0-9]+$ ]]
+          test -s sorometer-report.json
+          printf '[calls."counter steady increment"]\ninstructions = 1\n' > "$RUNNER_TEMP/tight-budget.toml"
+      - name: Run sorometer over budget
+        id: over-budget
+        continue-on-error: true
+        uses: ./
+        with:
+          config: examples/sorometer.toml
+          budget: ${{ runner.temp }}/tight-budget.toml
+          output: ${{ runner.temp }}/over-budget.json
+      - name: Outputs on failure
+        env:
+          OUTCOME: ${{ steps.over-budget.outcome }}
+          FAILED: ${{ steps.over-budget.outputs.failed }}
+          FINDINGS: ${{ steps.over-budget.outputs.findings }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$FAILED" = true
+          test "$FINDINGS" -ge 1
 
   package:
     name: Package the crates
