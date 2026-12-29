@@ -27,9 +27,16 @@ pub struct Budget {
 pub type CallBudget = BTreeMap<String, i64>;
 
 #[derive(Deserialize)]
+#[cfg_attr(
+    feature = "schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "Budget", description = "Caps for the calls of a scenario.")
+)]
 #[serde(deny_unknown_fields)]
 struct RawBudget {
+    /// Caps by call name. A `*` in a name matches any run of characters.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "schema::calls"))]
     calls: BTreeMap<String, BTreeMap<String, RawCap>>,
 }
 
@@ -57,6 +64,71 @@ pub enum BudgetError {
         raw: String,
         reason: String,
     },
+}
+
+/// The JSON Schema of a budget file. It is written from `METRICS`, because the
+/// types above do not say which metrics exist and which units each one takes.
+#[cfg(feature = "schema")]
+mod schema {
+    use std::borrow::Cow;
+
+    use schemars::{json_schema, JsonSchema, Schema, SchemaGenerator};
+
+    use super::{is_byte_metric, Budget, RawBudget};
+    use crate::model::{Metric, METRICS};
+
+    impl JsonSchema for Budget {
+        fn schema_name() -> Cow<'static, str> {
+            RawBudget::schema_name()
+        }
+
+        fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+            RawBudget::json_schema(generator)
+        }
+    }
+
+    pub fn calls(_: &mut SchemaGenerator) -> Schema {
+        let mut caps = schemars::Schema::default();
+        for metric in METRICS {
+            caps.ensure_object()
+                .insert(metric.name().into(), cap(metric).into());
+        }
+        json_schema!({
+            "type": "object",
+            "additionalProperties": {
+                "type": "object",
+                "properties": caps,
+                "additionalProperties": false
+            }
+        })
+    }
+
+    fn cap(metric: Metric) -> Schema {
+        const INTEGER: &str = "[0-9]+(_[0-9]+)*";
+        let (units, hint) = if is_byte_metric(metric) {
+            (
+                Some("B|KB|KiB|MB|MiB"),
+                "bytes, or a string such as \"64 KiB\"",
+            )
+        } else if metric == Metric::Fee {
+            (
+                Some("stroops|XLM"),
+                "stroops, or a string such as \"0.5 XLM\"",
+            )
+        } else {
+            (None, "an integer, or a string such as \"2_000_000\"")
+        };
+        let with_unit = units.map_or(String::new(), |units| {
+            format!(r"|{INTEGER}(\.{INTEGER})?\s*({units})")
+        });
+        json_schema!({
+            "description": format!("Cap: {hint}."),
+            "anyOf": [
+                { "type": "integer", "format": "int64" },
+                { "type": "string", "pattern": format!(r"^\s*({INTEGER}{with_unit})\s*$") }
+            ]
+        })
+    }
 }
 
 fn is_byte_metric(metric: Metric) -> bool {

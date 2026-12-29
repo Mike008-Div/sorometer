@@ -18,6 +18,11 @@ soroban-env-host.workspace = true
 serde.workspace = true
 toml.workspace = true
 thiserror.workspace = true
+schemars = { workspace = true, optional = true }
+
+[features]
+# JSON Schemas for the files this crate reads, used by crates/sorometer-schema.
+schema = ["dep:schemars"]
 
 [dev-dependencies]
 serde_json.workspace = true
