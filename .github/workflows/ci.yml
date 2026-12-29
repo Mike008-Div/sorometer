@@ -100,6 +100,7 @@ jobs:
       - name: Action annotation formatting and escaping
         shell: bash
         run: |
+          shellcheck scripts/annotate.sh
           log=$(mktemp)
           printf -- '- FAIL: counter grew by 12%%\r\n- warning: tight cap at 95%%\n- ok: ignored line\n' > "$log"
           out=$(bash scripts/annotate.sh "$log")
