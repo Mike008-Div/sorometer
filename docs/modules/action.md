@@ -8,12 +8,16 @@ The GitHub Action in `action.yml`: a composite action that downloads and verifie
 |---|---|
 | `action.yml` | Inputs, outputs and steps |
 | `scripts/annotate.sh` | Prints an error or warning annotation for each finding in the log; CI tests this same script |
-| `.github/workflows/ci.yml` (`examples` job) | Runs the action on the example contracts on every pull request |
+| `.github/workflows/ci.yml` (`examples` and `action` jobs) | Run the action on the example contracts on every pull request, on Linux and on macOS and Windows |
 
 ## Rules
 
 - Inputs reach the shell through `env:`, never by interpolating `${{ }}` into scripts.
 - A missing baseline file is skipped, so the first run on a new branch still works.
+
+## Runners
+
+The action runs on `ubuntu-latest`, `macos-latest` and `windows-latest`, and CI tests it on all three. Its steps use `bash`, which on Windows is Git Bash. The compiled binary is cached on each platform.
 
 ## Outputs
 
