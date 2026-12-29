@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Environment variable expansion (`${VAR}`, `${VAR:-default}`, and `$${` for a literal `${`) in `contracts.wasm`, `contracts.constructor`, and `calls.args`, evaluated after TOML parsing.
 - `advance_seconds` accepts durations such as `"2h"` or `"1d 12h"` as well as a number of seconds.
 - `sorometer compare --budget <file>` applies a budget file to two saved reports, like `run --budget`.
 - Without `-c`, `sorometer run` looks for `sorometer.toml` in the current directory and each parent up to the repository root, and prints which file it used.

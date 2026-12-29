@@ -79,5 +79,16 @@ jobs:
 - **Workflow name.** The download step looks for runs of `sorometer.yml`. Rename it there too if you save the file under another name.
 - **Artifact retention.** Artifacts expire after 90 days by default. A repository with no push to `main` for longer has no baseline until the next push.
 - **Without a budget.** Remove the `budget` lines; baseline and network limit checks still run.
+- **Custom WASM path or build variants.** `contracts.wasm`, `contracts.constructor`, and `calls.args` in `sorometer.toml` expand `${VAR}` and `${VAR:-default}` (escape a literal `${` with `$${`). Set them on the step's `env:` to profile a custom build directory or matrix variant without rewriting the file:
+
+```yaml
+- run: stellar contract build --out-dir dist/wasm
+- uses: sorocon-labs/sorometer@main
+  env:
+    WASM_DIR: dist/wasm
+  with:
+    config: sorometer.toml
+    budget: sorometer-budget.toml
+```
 
 Every input is described in [the action module](modules/action.md).

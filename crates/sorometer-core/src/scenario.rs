@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
-    fs,
+    env, fs,
     path::{Path, PathBuf},
 };
 
@@ -262,6 +262,16 @@ pub enum ScenarioError {
     ZeroRepeat(String),
     #[error("the scenario has no calls")]
     NoCalls,
+    #[error("{context}: environment variable `{name}` is not set")]
+    UnsetEnvVar { context: String, name: String },
+    #[error("{context}: environment variable `{name}` is not valid UTF-8")]
+    InvalidEnvUnicode { context: String, name: String },
+    #[error("{context}: invalid environment variable `{expr}` ({reason})")]
+    InvalidEnvSyntax {
+        context: String,
+        expr: String,
+        reason: String,
+    },
 }
 
 // === Loading
@@ -286,12 +296,44 @@ impl Scenario {
     /// Parses and validates a scenario. WASM paths are resolved later, against
     /// `root`.
     pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
-        let scenario: Scenario = toml::from_str(text).map_err(|source| ScenarioError::Parse {
-            path: PathBuf::new(),
-            source: Box::new(source),
-        })?;
+        Self::parse_with_env(text, |name| env::var(name))
+    }
+
+    fn parse_with_env<F>(text: &str, mut lookup: F) -> Result<Scenario, ScenarioError>
+    where
+        F: FnMut(&str) -> Result<String, env::VarError>,
+    {
+        let mut scenario: Scenario =
+            toml::from_str(text).map_err(|source| ScenarioError::Parse {
+                path: PathBuf::new(),
+                source: Box::new(source),
+            })?;
+        scenario.expand_env(&mut lookup)?;
         scenario.validate()?;
         Ok(scenario)
+    }
+
+    fn expand_env<F>(&mut self, lookup: &mut F) -> Result<(), ScenarioError>
+    where
+        F: FnMut(&str) -> Result<String, env::VarError>,
+    {
+        for contract in &mut self.contracts {
+            let wasm_context = format!("contract `{}` wasm", contract.name);
+            let wasm = contract.wasm.to_string_lossy().into_owned();
+            contract.wasm = PathBuf::from(expand_str(&wasm, &wasm_context, lookup)?);
+
+            let ctor_context = format!("contract `{}` constructor", contract.name);
+            for arg in &mut contract.constructor {
+                *arg = expand_str(arg, &ctor_context, lookup)?;
+            }
+        }
+        for call in &mut self.calls {
+            let call_context = format!("call `{}`", call.name);
+            for arg in &mut call.args {
+                *arg = expand_str(arg, &call_context, lookup)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn wasm_path(&self, contract: &ContractSpec) -> PathBuf {
@@ -381,6 +423,93 @@ impl Scenario {
         }
         Ok(())
     }
+}
+
+fn find_closing_brace(s: &str) -> Option<usize> {
+    let mut depth = 1usize;
+    for (idx, ch) in s.char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(idx);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn expand_str<F>(input: &str, context: &str, lookup: &mut F) -> Result<String, ScenarioError>
+where
+    F: FnMut(&str) -> Result<String, env::VarError>,
+{
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+
+    while let Some(dollar) = rest.find('$') {
+        out.push_str(&rest[..dollar]);
+        rest = &rest[dollar..];
+
+        if let Some(after_escape) = rest.strip_prefix("$${") {
+            out.push_str("${");
+            rest = after_escape;
+            continue;
+        }
+
+        let Some(after_open) = rest.strip_prefix("${") else {
+            out.push('$');
+            rest = &rest[1..];
+            continue;
+        };
+
+        let Some(close) = find_closing_brace(after_open) else {
+            return Err(ScenarioError::InvalidEnvSyntax {
+                context: context.to_string(),
+                expr: rest.to_string(),
+                reason: "unclosed `${...}`".to_string(),
+            });
+        };
+
+        let inner = &after_open[..close];
+        rest = &after_open[close + 1..];
+
+        let (name, default) = match inner.split_once(":-") {
+            Some((name, default)) => (name, Some(default)),
+            None => (inner, None),
+        };
+        if name.is_empty() {
+            return Err(ScenarioError::InvalidEnvSyntax {
+                context: context.to_string(),
+                expr: format!("${{{inner}}}"),
+                reason: "empty variable name".to_string(),
+            });
+        }
+
+        match lookup(name) {
+            Ok(val) if default.is_none() || !val.is_empty() => out.push_str(&val),
+            Ok(_) | Err(env::VarError::NotPresent) => {
+                let Some(default) = default else {
+                    return Err(ScenarioError::UnsetEnvVar {
+                        context: context.to_string(),
+                        name: name.to_string(),
+                    });
+                };
+                out.push_str(&expand_str(default, context, lookup)?);
+            }
+            Err(env::VarError::NotUnicode(_)) => {
+                return Err(ScenarioError::InvalidEnvUnicode {
+                    context: context.to_string(),
+                    name: name.to_string(),
+                });
+            }
+        }
+    }
+
+    out.push_str(rest);
+    Ok(out)
 }
 
 fn closest_name(name: &str, candidates: &[&str]) -> Option<String> {
@@ -584,5 +713,234 @@ function = "decimals"
             s.wasm_path(&s.contracts[0]),
             PathBuf::from("bench").join("counter.wasm")
         );
+    }
+
+    #[test]
+    fn expands_env_vars_and_defaults_in_wasm_constructor_and_call_args() {
+        let text = r#"
+accounts = ["alice"]
+
+[[tokens]]
+name = "usdc"
+admin = "alice"
+
+[[contracts]]
+name = "vault"
+wasm = "${WASM_DIR:-target}/vault.wasm"
+constructor = ["@usdc", "i128:${CAP:-500}", "string:$${KEEP}"]
+
+[[calls]]
+name = "deposit"
+contract = "vault"
+function = "deposit"
+args = ["@alice", "i128:${AMOUNT:-100}", "string:${NOTE:-${FALLBACK:-default note}}"]
+"#;
+
+        let vars: std::collections::HashMap<&str, &str> = [
+            ("WASM_DIR", "out/wasm"),
+            ("CAP", "2_000"),
+            ("AMOUNT", ""),
+            ("FALLBACK", "from nested default"),
+        ]
+        .into_iter()
+        .collect();
+        let s = Scenario::parse_with_env(text, |name| {
+            vars.get(name)
+                .map(|v| (*v).to_string())
+                .ok_or(env::VarError::NotPresent)
+        })
+        .unwrap();
+
+        assert_eq!(s.contracts[0].wasm, PathBuf::from("out/wasm/vault.wasm"));
+        assert_eq!(
+            s.contracts[0].constructor,
+            vec!["@usdc", "i128:2_000", "string:${KEEP}"]
+        );
+        assert_eq!(
+            s.calls[0].args,
+            vec!["@alice", "i128:100", "string:from nested default"]
+        );
+
+        let defaults = Scenario::parse_with_env(text, |_| Err(env::VarError::NotPresent)).unwrap();
+        assert_eq!(
+            defaults.contracts[0].wasm,
+            PathBuf::from("target/vault.wasm")
+        );
+        assert_eq!(
+            defaults.contracts[0].constructor,
+            vec!["@usdc", "i128:500", "string:${KEEP}"]
+        );
+        assert_eq!(
+            defaults.calls[0].args,
+            vec!["@alice", "i128:100", "string:default note"]
+        );
+    }
+
+    #[test]
+    fn unset_env_var_without_default_is_a_scenario_error_naming_it() {
+        let missing_wasm = r#"
+[[contracts]]
+name = "counter"
+wasm = "${WASM_PATH}"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+"#;
+        let err = Scenario::parse_with_env(missing_wasm, |_| Err(env::VarError::NotPresent))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("contract `counter` wasm"), "{err}");
+        assert!(err.contains("WASM_PATH"), "{err}");
+
+        let missing_ctor = r#"
+[[contracts]]
+name = "counter"
+wasm = "counter.wasm"
+constructor = ["u32:${INIT_COUNT}"]
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+"#;
+        let err = Scenario::parse_with_env(missing_ctor, |_| Err(env::VarError::NotPresent))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("contract `counter` constructor"), "{err}");
+        assert!(err.contains("INIT_COUNT"), "{err}");
+
+        let missing_arg = r#"
+[[contracts]]
+name = "counter"
+wasm = "counter.wasm"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+args = ["u32:${STEP}"]
+"#;
+        let err = Scenario::parse_with_env(missing_arg, |_| Err(env::VarError::NotPresent))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("call `inc`"), "{err}");
+        assert!(err.contains("STEP"), "{err}");
+
+        let real_env_err = Scenario::parse(
+            r#"
+[[contracts]]
+name = "counter"
+wasm = "${SOROMETER_DEFINITELY_UNSET_ENV_VAR_98}"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+"#,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            real_env_err.contains("SOROMETER_DEFINITELY_UNSET_ENV_VAR_98"),
+            "{real_env_err}"
+        );
+    }
+
+    #[test]
+    fn escaped_dollar_brace_is_literal_and_expansion_never_alters_toml_keys() {
+        let escaped = Scenario::parse_with_env(
+            r#"
+[[contracts]]
+name = "counter"
+wasm = "$${DIR}/counter.wasm"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+args = ["string:$${NOT_A_VAR} $plain"]
+"#,
+            |_| Err(env::VarError::NotPresent),
+        )
+        .unwrap();
+        assert_eq!(
+            escaped.contracts[0].wasm,
+            PathBuf::from("${DIR}/counter.wasm")
+        );
+        assert_eq!(escaped.calls[0].args, vec!["string:${NOT_A_VAR} $plain"]);
+
+        // Values expanded after TOML parsing stay inside their string value.
+        let quoted = Scenario::parse_with_env(
+            r#"
+[[contracts]]
+name = "counter"
+wasm = "counter.wasm"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+args = ["string:${PAYLOAD}"]
+"#,
+            |_| Ok("\"\n[evil]\nkey = 1".into()),
+        )
+        .unwrap();
+        assert_eq!(quoted.calls[0].args, vec!["string:\"\n[evil]\nkey = 1"]);
+
+        // Keys are never expanded.
+        let key_err = Scenario::parse_with_env(
+            r#"
+[[contracts]]
+name = "counter"
+wasm = "counter.wasm"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+${EXTRA_KEY} = 1
+"#,
+            |_| Ok("repeat".into()),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(key_err.contains("unknown field"), "{key_err}");
+
+        // Invalid syntax errors name the element.
+        let unclosed = Scenario::parse_with_env(
+            r#"
+[[contracts]]
+name = "counter"
+wasm = "${UNCLOSED"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+"#,
+            |_| Err(env::VarError::NotPresent),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(unclosed.contains("unclosed"), "{unclosed}");
+
+        let empty_name = Scenario::parse_with_env(
+            r#"
+[[contracts]]
+name = "counter"
+wasm = "${:-fallback}"
+
+[[calls]]
+name = "inc"
+contract = "counter"
+function = "increment"
+"#,
+            |_| Err(env::VarError::NotPresent),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(empty_name.contains("empty variable name"), "{empty_name}");
     }
 }
