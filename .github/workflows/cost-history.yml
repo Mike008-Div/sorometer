@@ -1,0 +1,98 @@
+name: Cost history
+
+# On every push to main: profile the example contracts and append the report
+# to cost-history/history.json on the gh-pages branch, next to a page that
+# charts each call's instructions and fee over commits (#63).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, in push order, so no entry is lost to a push race.
+concurrency:
+  group: cost-history
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  measure:
+    name: Measure the examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            examples
+      - uses: stellar/stellar-cli@v30.1.0
+      - name: Build the examples
+        working-directory: examples
+        run: stellar contract build
+      # Record the costs even when a budget check fails: the history is
+      # where a regression shows up.
+      - name: Run sorometer
+        id: sorometer
+        continue-on-error: true
+        uses: ./
+        with:
+          config: examples/sorometer.toml
+          output: cost-report.json
+      - name: The report was written
+        run: test -s cost-report.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cost-report
+          path: cost-report.json
+
+  publish:
+    name: Append to the history on gh-pages
+    needs: measure
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: cost-report
+      # Only cost-history/ is touched, so anything else published from
+      # gh-pages is left alone. The branch is created on the first run.
+      - name: Check out gh-pages
+        run: |
+          if git fetch --depth=1 origin gh-pages; then
+            git worktree add --detach pages FETCH_HEAD
+          else
+            git worktree add --orphan -b gh-pages pages
+          fi
+      - name: Append this commit
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          date=$(git show -s --format=%cI "$SHA")
+          subject=$(git show -s --format=%s "$SHA")
+          python3 -I .github/scripts/cost-history.py cost-report.json pages/cost-history/history.json \
+            --sha "$SHA" --date "$date" --subject "$subject"
+          cp .github/pages/cost-history/index.html pages/cost-history/index.html
+          touch pages/.nojekyll
+      - name: Push
+        working-directory: pages
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "cost history: ${SHA::7}"
+          git push origin HEAD:gh-pages

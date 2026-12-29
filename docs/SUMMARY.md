@@ -7,6 +7,7 @@
 - [Install](install.md)
 - [Configuration](configuration.md)
 - [CI workflow](ci.md)
+- [Cost history](cost-history.md)
 - [Troubleshooting](troubleshooting.md)
 
 # Design

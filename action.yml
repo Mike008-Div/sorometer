@@ -52,6 +52,7 @@ runs:
   steps:
     - name: Compute sorometer cache key
       id: cache-key
+      if: env.SOROMETER_SKIP_CACHE != 'true'
       shell: bash
       run: |
         # Hash the sources, not a commit: an action downloaded by `uses:` has no .git directory.
@@ -61,12 +62,109 @@ runs:
         echo "key=sorometer-${RUNNER_OS}-${RUNNER_ARCH}-${hash}" >> "$GITHUB_OUTPUT"
     - name: Restore cached sorometer binary
       id: cache-sorometer
+      if: env.SOROMETER_SKIP_CACHE != 'true'
       uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/sorometer/bin
         key: ${{ steps.cache-key.outputs.key }}
-    - name: Install sorometer
+    - name: Download prebuilt sorometer
+      id: download-sorometer
       if: steps.cache-sorometer.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPO: ${{ github.action_repository }}
+      run: |
+        set -euo pipefail
+        echo "downloaded=false" >> "$GITHUB_OUTPUT"
+
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64)   target=x86_64-unknown-linux-gnu;  ext=tar.gz; bin=sorometer ;;
+          Linux-ARM64) target=aarch64-unknown-linux-gnu; ext=tar.gz; bin=sorometer ;;
+          macOS-ARM64) target=aarch64-apple-darwin;      ext=tar.gz; bin=sorometer ;;
+          macOS-X64)   target=x86_64-apple-darwin;       ext=tar.gz; bin=sorometer ;;
+          Windows-X64) target=x86_64-pc-windows-msvc;    ext=zip;    bin=sorometer.exe ;;
+          *)
+            echo "::notice title=sorometer::No prebuilt binary for ${RUNNER_OS}/${RUNNER_ARCH}; building from source."
+            exit 0
+            ;;
+        esac
+
+        tag=${SOROMETER_RELEASE_TAG:-}
+        if [ -z "$tag" ]; then
+          case "${ACTION_REF:-}" in
+            v[0-9]|v[0-9][0-9]|v[0-9]*.*)
+              ver=$(awk '/^\[workspace\.package\]/{f=1; next} /^\[/{f=0} f && /^version *=/{gsub(/.*=[ \t]*"|".*/, ""); print; exit}' "$GITHUB_ACTION_PATH/Cargo.toml")
+              if [ -n "$ver" ]; then tag="v$ver"; else tag="$ACTION_REF"; fi
+              ;;
+            *)
+              exit 0
+              ;;
+          esac
+        fi
+
+        repo=${ACTION_REPO:-sorocon-labs/sorometer}
+        base_url=${SOROMETER_RELEASE_URL:-https://github.com/${repo}/releases/download/${tag}}
+        archive="sorometer-${tag}-${target}.${ext}"
+
+        tmp=$(mktemp -d)
+        cleanup() { rm -rf "$tmp"; }
+        trap cleanup EXIT
+
+        if ! curl -fsSL --connect-timeout 10 --max-time 120 --retry 2 "${base_url}/SHA256SUMS" -o "$tmp/SHA256SUMS"; then
+          echo "::notice title=sorometer::Prebuilt release checksums not available for ${tag} (${target}); falling back to cargo install."
+          exit 0
+        fi
+        expected=$(awk -v f="$archive" '{ sub(/\r$/, "") } $2 == f || $2 == "*" f { print tolower($1); exit }' "$tmp/SHA256SUMS")
+        if [ -z "$expected" ]; then
+          echo "::notice title=sorometer::${archive} not listed in SHA256SUMS for ${tag}; falling back to cargo install."
+          exit 0
+        fi
+        if ! curl -fsSL --connect-timeout 10 --max-time 120 --retry 2 "${base_url}/${archive}" -o "$tmp/$archive"; then
+          echo "::notice title=sorometer::Prebuilt binary ${archive} not available for ${tag}; falling back to cargo install."
+          exit 0
+        fi
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual=$(sha256sum "$tmp/$archive" | awk '{print tolower($1)}')
+        else
+          actual=$(shasum -a 256 "$tmp/$archive" | awk '{print tolower($1)}')
+        fi
+        if [ "$expected" != "$actual" ]; then
+          echo "::warning title=sorometer::Checksum mismatch for ${archive}; falling back to cargo install."
+          exit 0
+        fi
+
+        extract_ok=true
+        if [ "$ext" = zip ]; then
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -q "$tmp/$archive" -d "$tmp" || extract_ok=false
+          elif command -v 7z >/dev/null 2>&1; then
+            7z x -y -o"$tmp" "$tmp/$archive" > /dev/null || extract_ok=false
+          elif command -v cygpath >/dev/null 2>&1; then
+            powershell.exe -NoProfile -Command "Expand-Archive -Path '$(cygpath -w "$tmp/$archive")' -DestinationPath '$(cygpath -w "$tmp")' -Force" || extract_ok=false
+          else
+            powershell.exe -NoProfile -Command "Expand-Archive -Path '$tmp/$archive' -DestinationPath '$tmp' -Force" || extract_ok=false
+          fi
+        else
+          tar -xzf "$tmp/$archive" -C "$tmp" || extract_ok=false
+        fi
+        if [ "$extract_ok" != true ]; then
+          echo "::warning title=sorometer::Failed to extract ${archive}; falling back to cargo install."
+          exit 0
+        fi
+
+        extracted="$tmp/sorometer-${tag}-${target}/$bin"
+        if [ ! -f "$extracted" ]; then
+          echo "::warning title=sorometer::Expected binary missing from ${archive}; falling back to cargo install."
+          exit 0
+        fi
+
+        mkdir -p "$RUNNER_TEMP/sorometer/bin"
+        cp "$extracted" "$RUNNER_TEMP/sorometer/bin/$bin"
+        chmod +x "$RUNNER_TEMP/sorometer/bin/$bin"
+        echo "downloaded=true" >> "$GITHUB_OUTPUT"
+    - name: Install sorometer
+      if: steps.cache-sorometer.outputs.cache-hit != 'true' && steps.download-sorometer.outputs.downloaded != 'true'
       shell: bash
       run: cargo install --locked --path "$GITHUB_ACTION_PATH/crates/sorometer-cli" --root "$RUNNER_TEMP/sorometer"
     - name: Download baseline report from branch

@@ -10,7 +10,7 @@ The constructor panicked or the arguments do not match it. Check `constructor` i
 An argument does not parse. Every argument needs a type prefix (`u32:1`, not `1`), except `@name` and `void`. See [configuration](configuration.md#arguments).
 
 **A call shows `error: Error(Contract, #N)`**
-The contract returned its error code `N`. If that failure is what you want to measure, set `expect = "error"` on the call; otherwise fix the scenario so the call can succeed (missing balance, wrong order of calls, a value the contract rejects).
+The contract returned its error code `N`. If that failure is what you want to measure, set `expect_error = "Error(Contract, #N)"` on the call (or `expect = "error"` to accept any failure); otherwise fix the scenario so the call can succeed (missing balance, wrong order of calls, a value the contract rejects).
 
 **A call shows `error: Error(Context, InvalidAction)`**
 The host could not start the call: usually the function name is wrong, or the number or types of arguments do not match its signature (for example `string:` where the contract takes a `u32`). Check the function's signature with `stellar contract info interface --wasm <file>`.

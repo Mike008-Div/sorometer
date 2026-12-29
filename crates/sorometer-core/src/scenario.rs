@@ -136,6 +136,10 @@ pub struct Call {
     pub advance_seconds: u64,
     #[serde(default)]
     pub expect: Expect,
+    /// Text the failure message must contain. Setting it implies
+    /// `expect = "error"`.
+    #[serde(default)]
+    pub expect_error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -150,8 +154,11 @@ struct CallRaw {
     repeat: u32,
     #[serde(default)]
     advance_seconds: Option<AdvanceSecondsInput>,
+    /// `None` when the key is left out, so `expect_error` can imply an error.
     #[serde(default)]
-    expect: Expect,
+    expect: Option<Expect>,
+    #[serde(default)]
+    expect_error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -185,7 +192,12 @@ impl TryFrom<CallRaw> for Call {
             args: raw.args,
             repeat: raw.repeat,
             advance_seconds,
-            expect: raw.expect,
+            expect: raw.expect.unwrap_or(if raw.expect_error.is_some() {
+                Expect::Error
+            } else {
+                Expect::Ok
+            }),
+            expect_error: raw.expect_error,
         })
     }
 }
@@ -418,6 +430,14 @@ impl Scenario {
             }
             if call.repeat == 0 {
                 return Err(ScenarioError::ZeroRepeat(call.name.clone()));
+            }
+            if let Some(text) = &call.expect_error {
+                if call.expect == Expect::Ok {
+                    return Err(ScenarioError::ExpectErrorWithOk(call.name.clone()));
+                }
+                if text.trim().is_empty() {
+                    return Err(ScenarioError::EmptyExpectError(call.name.clone()));
+                }
             }
             check_args(format!("call `{}`", call.name), &call.args)?;
         }
@@ -698,6 +718,47 @@ function = "decimals"
         assert!(
             err(&GOOD.replace("repeat = 3", "repeat = 0")).contains("repeat must be at least 1")
         );
+    }
+
+    #[test]
+    fn expect_error_implies_an_expected_failure() {
+        let text = GOOD.replace(
+            "args = [\"u32:1\"]",
+            "args = [\"u32:1\"]\nexpect_error = \"Error(Contract, #3)\"",
+        );
+        let s = Scenario::parse(&text).unwrap();
+        assert_eq!(s.calls[0].expect, Expect::Error);
+        assert_eq!(
+            s.calls[0].expect_error.as_deref(),
+            Some("Error(Contract, #3)")
+        );
+        assert_eq!(s.calls[1].expect, Expect::Ok);
+        assert_eq!(s.calls[1].expect_error, None);
+
+        let explicit = text.replace("repeat = 3", "repeat = 3\nexpect = \"error\"");
+        assert_eq!(
+            Scenario::parse(&explicit).unwrap().calls[0].expect,
+            Expect::Error
+        );
+    }
+
+    #[test]
+    fn rejects_expect_error_with_expect_ok_or_empty_text() {
+        let both = err(&GOOD.replace(
+            "args = [\"u32:1\"]",
+            "args = [\"u32:1\"]\nexpect = \"ok\"\nexpect_error = \"#3\"",
+        ));
+        assert!(both.contains("call `increment`"), "{both}");
+        assert!(
+            both.contains("can't be combined with expect = \"ok\""),
+            "{both}"
+        );
+
+        let empty = err(&GOOD.replace(
+            "args = [\"u32:1\"]",
+            "args = [\"u32:1\"]\nexpect_error = \"  \"",
+        ));
+        assert!(empty.contains("expect_error is empty"), "{empty}");
     }
 
     #[test]

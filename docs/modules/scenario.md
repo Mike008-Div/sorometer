@@ -6,7 +6,7 @@ Parses and validates `sorometer.toml`, expands `${VAR}` / `${VAR:-default}` envi
 
 | Path | What it holds |
 |---|---|
-| `crates/sorometer-core/src/scenario.rs` | `Scenario`, `LedgerSpec`, `TokenSpec`, `ContractSpec`, `Call`, `Expect`; `Scenario::load` and `parse`; validation of names, references, functions and arguments |
+| `crates/sorometer-core/src/scenario.rs` | `Scenario`, `LedgerSpec`, `TokenSpec`, `ContractSpec`, `Call`, `Expect`; `Scenario::load` and `parse`; validation of names, references, functions, arguments and `expect_error` |
 | `crates/sorometer-core/src/args.rs` | `Arg`, `parse_arg`, `Arg::to_val` (conversion to a host `Val`), `is_symbol` |
 
 ## Rules

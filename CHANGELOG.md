@@ -8,17 +8,22 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Environment variable expansion (`${VAR}`, `${VAR:-default}`, and `$${` for a literal `${`) in `contracts.wasm`, `contracts.constructor`, and `calls.args`, evaluated after TOML parsing.
 - `advance_seconds` accepts durations such as `"2h"` or `"1d 12h"` as well as a number of seconds.
 - `sorometer compare --budget <file>` applies a budget file to two saved reports, like `run --budget`.
+- Calls accept `expect_error = "..."`: the call only passes if its failure message contains that text, so a scenario can't silently measure a different failure path. It implies `expect = "error"`.
 - Without `-c`, `sorometer run` looks for `sorometer.toml` in the current directory and each parent up to the repository root, and prints which file it used.
 - Budget caps accept unit strings: `B`/`KB`/`KiB`/`MB`/`MiB` for byte metrics, `stroops`/`XLM` (including fractional XLM) for `fee`, and `_`-separated integer strings for all metrics.
 - `sorometer run --max-headroom <pct>` warns when a measured value is below its budget cap (including `[calls."*"]` wildcard caps) by more than the configured percentage.
+- Cost history: every push to `main` appends the example report to `cost-history/history.json` on `gh-pages`, with a page charting each call's instructions and fee over commits. `docs/cost-history.md` explains how to do the same in your project.
 - The GitHub Action adds an error or warning annotation for each finding, caches the compiled `sorometer` binary between runs, and can take its baseline from a branch with the `baseline-from-branch`, `baseline-artifact` and `github-token` inputs.
 - `sorometer run` and `sorometer compare` accept `--sort <metric>` to order table and Markdown rows largest-first (JSON keeps scenario order). Library users get `render_sorted` and `render_diff_sorted`.
 - Budget files support `[calls."*"]` caps for calls without a named budget table.
+- The crates are published to crates.io on each `v*` tag, so `cargo install --locked sorometer-cli` works and other tools can depend on `sorometer-report`. Each crate has a README, categories and keywords, and CI checks that every crate packages.
 - `sorometer compare` shows each call against the baseline: the before and after value of every column with the change in tenths of a percent, calls that are new or removed, and a summary line. Improvements show as well as regressions. Library users get `render_diff`.
 - Release workflow: a `v*` tag builds `sorometer` for Linux (x86_64, arm64), macOS (Apple silicon, Intel) and Windows (x86_64) and attaches the archives and a `SHA256SUMS` file to the GitHub release.
 - Architecture overview (`docs/architecture.md`) and decision records (`docs/adr/`) for the design choices behind the runner, the report, the checks, the action and the argument syntax.
+- `examples/vault`: deposits and withdrawals of a Stellar Asset Contract token through a vault contract, so the examples measure cross-contract calls. `examples/sorometer.toml` profiles deposit, withdraw, a balance read and a refused withdrawal, and `examples/budget.toml` caps deposit and withdraw.
 
 ### Changed
+- The GitHub Action downloads and SHA-256-verifies the prebuilt release binary for the runner's OS and architecture when run from a release tag (`v*`), falling back to `cargo install` when unavailable.
 - Baseline checks suggest refreshing the baseline when a metric drops by more than twice the configured tolerance.
 - `sorometer --version` names the soroban-sdk it was built with: `sorometer 0.1.0 (soroban-sdk 30.0.0)`.
 - A baseline written by a newer sorometer, in a report format this version does not know, is refused with exit code 2 and a message saying which format it is, instead of being read with fields ignored. Library users get `Report::from_json` and `ReportError`.

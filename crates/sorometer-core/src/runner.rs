@@ -138,6 +138,30 @@ pub fn run(scenario: &Scenario) -> Result<Report, RunError> {
     })
 }
 
+/// Decides whether the last run went the way the call expected. `failure` is
+/// the last run's failure message, or `None` when it succeeded. With
+/// `expect_error`, only a failure whose message contains that text counts.
+fn outcome(call: &Call, failure: Option<String>) -> Outcome {
+    match (call.expect, failure) {
+        (Expect::Error, Some(message)) => match &call.expect_error {
+            Some(expected) if !message.contains(expected.as_str()) => Outcome::Error {
+                message: format!("expected a failure containing `{expected}`, but got: {message}"),
+            },
+            _ => Outcome::Ok,
+        },
+        (Expect::Ok, None) => Outcome::Ok,
+        (Expect::Ok, Some(message)) => Outcome::Error { message },
+        (Expect::Error, None) => Outcome::Error {
+            message: match &call.expect_error {
+                Some(expected) => {
+                    format!("expected a failure containing `{expected}`, but the call succeeded")
+                }
+                None => "expected the call to fail, but it succeeded".into(),
+            },
+        },
+    }
+}
+
 fn measure(
     env: &Env,
     call: &Call,
@@ -178,13 +202,7 @@ fn measure(
             Err(e) => Some(panic_message(e)),
         };
     }
-    let outcome = match (call.expect, failure) {
-        (Expect::Ok, None) | (Expect::Error, Some(_)) => Outcome::Ok,
-        (Expect::Ok, Some(message)) => Outcome::Error { message },
-        (Expect::Error, None) => Outcome::Error {
-            message: "expected the call to fail, but it succeeded".into(),
-        },
-    };
+    let outcome = outcome(call, failure);
 
     let estimate = env.cost_estimate();
     let (resources, fee) =
@@ -352,6 +370,61 @@ args = ["@bob", "@alice", "i128:1"]
             report.measurements[0].outcome,
             Outcome::Error { .. }
         ));
+    }
+
+    #[test]
+    fn expect_error_accepts_only_the_named_failure() {
+        // The Stellar Asset Contract fails an overdraw with #10 and a negative
+        // amount with #8.
+        let scenario = Scenario::parse(
+            r#"
+accounts = ["alice", "bob"]
+
+[[tokens]]
+name = "usdc"
+admin = "alice"
+mint = { alice = 100 }
+
+[[calls]]
+name = "expected"
+contract = "usdc"
+function = "transfer"
+args = ["@bob", "@alice", "i128:1_000"]
+expect_error = "Error(Contract, #10)"
+
+[[calls]]
+name = "different"
+contract = "usdc"
+function = "transfer"
+args = ["@alice", "@bob", "i128:-1"]
+expect_error = "Error(Contract, #10)"
+
+[[calls]]
+name = "succeeds"
+contract = "usdc"
+function = "transfer"
+args = ["@alice", "@bob", "i128:1"]
+expect_error = "Error(Contract, #10)"
+"#,
+        )
+        .unwrap();
+        let report = run(&scenario).unwrap();
+        assert_eq!(report.get("expected").unwrap().outcome, Outcome::Ok);
+
+        let Outcome::Error { message } = &report.get("different").unwrap().outcome else {
+            panic!("a different failure must not pass");
+        };
+        assert!(
+            message.contains("expected a failure containing `Error(Contract, #10)`"),
+            "{message}"
+        );
+        assert!(message.contains("Error(Contract, #8)"), "{message}");
+
+        let Outcome::Error { message } = &report.get("succeeds").unwrap().outcome else {
+            panic!("a success must not pass");
+        };
+        assert!(message.contains("but the call succeeded"), "{message}");
+        assert!(message.contains("`Error(Contract, #10)`"), "{message}");
     }
 
     #[test]

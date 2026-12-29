@@ -17,6 +17,7 @@ edition = "2021"
 rust-version = "1.91"
 license = "Apache-2.0"
 repository = "https://github.com/sorocon-labs/sorometer"
+keywords = ["soroban", "stellar", "smart-contracts", "profiling", "ci"]
 
 [workspace.dependencies]
 sorometer-core = { path = "crates/sorometer-core", version = "0.1.0" }

@@ -33,7 +33,7 @@ A contract that fits the network limits today can stop fitting after an innocent
 ## Quick start
 
 ```bash
-cargo install --locked --git https://github.com/sorocon-labs/sorometer sorometer-cli
+cargo install --locked sorometer-cli      # or --git https://github.com/sorocon-labs/sorometer
 
 stellar contract build                      # your contract's WASM
 sorometer init                              # writes a starter sorometer.toml
@@ -42,7 +42,7 @@ sorometer run -o base.json                  # save a baseline
 sorometer run --baseline base.json          # fail if anything grew more than 5%
 ```
 
-Or skip the build: each [release](https://github.com/sorocon-labs/sorometer/releases) has a prebuilt `sorometer` for Linux (x86_64, arm64), macOS (Apple silicon, Intel) and Windows (x86_64), with a `SHA256SUMS` file. See [Install](docs/install.md#download-a-release).
+Or skip the build: each [release](https://github.com/sorocon-labs/sorometer/releases) has a prebuilt `sorometer` for Linux (x86_64, arm64), macOS (Apple silicon, Intel) and Windows (x86_64), with a `SHA256SUMS` file. See [Install](docs/install.md#download-a-release). Tools that read sorometer reports can depend on the [`sorometer-report`](https://crates.io/crates/sorometer-report) crate, which has no Soroban dependency.
 
 Try it on this repository's examples (needs the Stellar CLI):
 

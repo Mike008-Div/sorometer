@@ -31,7 +31,18 @@ tar -xzf sorometer-<version>-x86_64-unknown-linux-gnu.tar.gz
 
 Put the `sorometer` binary on your `PATH`. On macOS, check with `shasum -a 256 --check` instead of `sha256sum --check`.
 
+### Install from crates.io
+
+```bash
+cargo install --locked sorometer-cli
+sorometer --version
+```
+
+Releases after 0.1.0 are published to crates.io. `--locked` builds with the exact dependencies the release was tested with, including its soroban-sdk.
+
 ### Build from source
+
+To build the latest `main` instead of a release:
 
 ```bash
 cargo install --locked --git https://github.com/sorocon-labs/sorometer sorometer-cli

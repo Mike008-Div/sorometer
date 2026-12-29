@@ -1,0 +1,34 @@
+# Configuration for `typos` (https://github.com/crate-ci/typos).
+
+[files]
+extend-exclude = [
+  "Cargo.lock",
+  "examples/Cargo.lock",
+  "examples/**/test_snapshots/",
+]
+
+[default]
+extend-ignore-re = [
+  # Intentional typo fixtures in scenario tests and issue descriptions.
+  "\"@alcie\"|`alcie`",
+  "repet = 2|`repet`",
+  "\"in-crement\"",
+  # 7z archive type flag in release.yml.
+  "-tzip",
+]
+
+[default.extend-words]
+# Soroban and Stellar ecosystem terms.
+soroban = "soroban"
+sorocon = "sorocon"
+sorometer = "sorometer"
+stroops = "stroops"
+scval = "scval"
+xdr = "xdr"
+testutils = "testutils"
+wasms = "wasms"
+# Project and CI terms.
+devx = "devx"
+mdbook = "mdbook"
+PolinRider = "PolinRider"
+BestBisong = "BestBisong"

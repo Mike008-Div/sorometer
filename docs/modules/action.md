@@ -2,7 +2,7 @@
 
 Label: `module:action`
 
-The GitHub Action in `action.yml`: a composite action that builds sorometer from its own checkout with `cargo install --path`, runs `sorometer run` with the given inputs, writes the JSON report and appends the Markdown report to the job summary.
+The GitHub Action in `action.yml`: a composite action that downloads and verifies a prebuilt release binary for the runner's OS and architecture when invoked on a release tag (`v*`) — falling back to building from its own checkout with `cargo install --path` — runs `sorometer run` with the given inputs, writes the JSON report and appends the Markdown report to the job summary.
 
 | Path | What it holds |
 |---|---|

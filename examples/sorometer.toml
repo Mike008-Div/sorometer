@@ -18,6 +18,12 @@ wasm = "target/wasm32v1-none/release/sorometer_example_counter.wasm"
 name = "notes"
 wasm = "target/wasm32v1-none/release/sorometer_example_notes.wasm"
 
+# Holds `xlm` deposits: every deposit and withdrawal calls into the token.
+[[contracts]]
+name = "vault"
+wasm = "target/wasm32v1-none/release/sorometer_example_vault.wasm"
+constructor = ["@xlm"]
+
 [[calls]]
 name = "counter first increment"
 contract = "counter"
@@ -61,3 +67,29 @@ name = "xlm transfer"
 contract = "xlm"
 function = "transfer"
 args = ["@alice", "@bob", "i128:10_000_000"]
+
+[[calls]]
+name = "vault deposit"
+contract = "vault"
+function = "deposit"
+args = ["@alice", "i128:1_000_000_000"]
+
+[[calls]]
+name = "vault withdraw"
+contract = "vault"
+function = "withdraw"
+args = ["@alice", "i128:400_000_000"]
+
+[[calls]]
+name = "vault balance"
+contract = "vault"
+function = "balance"
+args = ["@alice"]
+
+# Refused by the vault before it calls the token: Error(Contract, #2).
+[[calls]]
+name = "vault withdraw too much"
+contract = "vault"
+function = "withdraw"
+args = ["@alice", "i128:1_000_000_000"]
+expect = "error"

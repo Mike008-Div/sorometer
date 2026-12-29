@@ -7,12 +7,13 @@ CI, the docs site, the example contracts and contributor tooling.
 | Path | What it holds |
 |---|---|
 | `.github/workflows/ci.yml` | fmt, clippy and tests; example contracts built and profiled through the action; docs site build |
-| `.github/workflows/release.yml` | Release binaries for five targets and `SHA256SUMS` on a `v*` tag; a dry run on pull requests that change it |
+| `.github/workflows/release.yml` | Release binaries for five targets and `SHA256SUMS`, and the crates published to crates.io, on a `v*` tag; a dry run of the builds on pull requests that change it |
 | `.github/workflows/security.yml` | `cargo audit` for the workspace and the examples |
 | `.github/workflows/malware-guard.yml`, `.github/scripts/malware-guard.sh` | Read-only scan of every pull request for known malware indicators |
+| `.github/workflows/cost-history.yml`, `.github/scripts/cost-history.py`, `.github/pages/cost-history/` | Cost history of the examples on `gh-pages`, charted per call over commits to `main` |
 | `.github/workflows/labeler.yml`, `.github/labeler.yml` | `module:*` labels on PRs |
 | `.github/workflows/issue-module-label.yml` | `module:*` label from the issue form's Module dropdown |
-| `examples/` | `counter` and `notes` contracts, `sorometer.toml` and `budget.toml` |
+| `examples/` | `counter`, `notes` and `vault` (cross-contract calls into a token) contracts, `sorometer.toml` and `budget.toml` |
 | `book.toml`, `docs/` | The documentation site (mdBook) |
 
 ## Cut a release
@@ -27,6 +28,19 @@ git push origin v0.2.0
 ```
 
 The release workflow refuses a tag that does not match the version in `Cargo.toml`.
+
+### crates.io
+
+The same tag publishes `sorometer-report`, `sorometer-core` and `sorometer-cli` to crates.io, in that order, since each depends on the one before. CI runs `cargo package --workspace --locked` on every pull request, so a crate that would not package fails there rather than on the tag.
+
+Publishing needs a crates.io API token with the `publish-update` scope (and `publish-new` for the first release) saved as the `CARGO_REGISTRY_TOKEN` repository secret. Without it the job stops with an error and the GitHub release is unaffected. A crates.io version can never be replaced, only yanked, so check the version before tagging. If the job fails part way (a network error, a crates.io outage), re-run it: versions already on crates.io are skipped.
+
+To check a release locally before tagging:
+
+```bash
+cargo package --workspace --locked
+cargo publish --workspace --locked --dry-run
+```
 
 ## Build the docs site
 

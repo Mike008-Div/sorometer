@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+keywords.workspace = true
+categories = ["development-tools::profiling", "parser-implementations"]
+documentation = "https://docs.rs/sorometer-report"
+readme = "README.md"
 
 [dependencies]
 serde.workspace = true

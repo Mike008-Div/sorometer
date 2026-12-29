@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sorometer cost history</title>
+<style>
+  :root { --fg: #1b1f24; --muted: #59636e; --bg: #ffffff; --line: #d1d9e0; --panel: #f6f8fa; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --line: #30363d; --panel: #161b22; }
+  }
+  a { color: inherit; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  #status { color: var(--muted); }
+  section { margin-top: 32px; position: relative; }
+  svg .guide { stroke: var(--muted); stroke-dasharray: 3 3; visibility: hidden; }
+  .tip { position: absolute; top: 36px; pointer-events: none; visibility: hidden; background: var(--panel);
+         border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; min-width: 220px; }
+  .tip .head { color: var(--muted); margin-bottom: 4px; }
+  .tip .row { display: flex; gap: 8px; align-items: center; }
+  .tip .row b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  svg .grid { stroke: var(--line); }
+  svg .series { fill: none; stroke-width: 2; }
+  ul.legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  ul.legend li { display: flex; align-items: center; gap: 6px; }
+  ul.legend .swatch { width: 14px; height: 3px; border-radius: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>sorometer cost history</h1>
+  <p class="lead">What each call in <code>examples/sorometer.toml</code> costs on every commit to <code>main</code>.</p>
+  <p id="status">Loading history.json…</p>
+  <div id="charts"></div>
+</main>
+<script>
+"use strict";
+
+// history.json is written next to this page by .github/scripts/cost-history.py.
+async function load() {
+  const status = document.getElementById("status");
+  let history;
+  try {
+    const response = await fetch("history.json", { cache: "no-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    history = await response.json();
+  } catch (error) {
+    status.textContent = `Could not load history.json (${error.message}).`;
+    return;
+  }
+  const commits = history.commits || [];
+  if (commits.length === 0) {
+    status.textContent = "No commits recorded yet.";
+    return;
+  }
+  const last = commits[commits.length - 1];
+  status.textContent = `${commits.length} commits, latest ${last.sha.slice(0, 7)} on ${last.date.slice(0, 10)}.`;
+  render(commits);
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+const COLORS = ["#2a6fdb", "#e5533d", "#1f9d55", "#a24bd6", "#d98a00",
+                "#0f9fb3", "#d6457a", "#6b7c2e", "#7a5c3a", "#56606b"];
+const W = 1000, H = 300, PAD = { left: 80, right: 16, top: 12, bottom: 28 };
+
+function el(name, attrs, parent) {
+  const node = document.createElementNS(SVG, name);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+// Call names in the order they first appear, so colours stay put as calls
+// are added.
+function callNames(commits) {
+  const names = [];
+  for (const commit of commits)
+    for (const name of Object.keys(commit.calls))
+      if (!names.includes(name)) names.push(name);
+  return names;
+}
+
+// Past ten calls the colours repeat, so later lines are dashed.
+function dash(n) {
+  return ["none", "6 4", "2 3"][Math.floor(n / COLORS.length) % 3];
+}
+
+// A round step giving about five gridlines up to `max`.
+function niceStep(max) {
+  const raw = max / 5;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map(m => m * power).find(step => step >= raw);
+}
+
+function chart(title, metric, commits, names) {
+  const section = document.createElement("section");
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  section.appendChild(heading);
+
+  const values = commits.flatMap(c => names.map(n => c.calls[n]?.[metric] ?? 0));
+  const step = niceStep(Math.max(1, ...values));
+  const top = Math.ceil(Math.max(1, ...values) / step) * step;
+  const x = i => PAD.left + (commits.length === 1 ? (W - PAD.left - PAD.right) / 2
+                                                  : i * (W - PAD.left - PAD.right) / (commits.length - 1));
+  const y = v => H - PAD.bottom - v / top * (H - PAD.top - PAD.bottom);
+
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title }, section);
+  for (let v = 0; v <= top; v += step) {
+    el("line", { class: "grid", x1: PAD.left, x2: W - PAD.right, y1: y(v), y2: y(v) }, svg);
+    el("text", { x: PAD.left - 8, y: y(v) + 4, "text-anchor": "end" }, svg)
+      .textContent = v.toLocaleString("en");
+  }
+  names.forEach((name, n) => {
+    // Break the line where a call failed or was not in the scenario yet.
+    let d = "", pen = false;
+    commits.forEach((commit, i) => {
+      const value = commit.calls[name]?.[metric];
+      if (value == null) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(value).toFixed(1)}`;
+      pen = true;
+    });
+    if (d) el("path", { class: "series", d, stroke: COLORS[n % COLORS.length], "stroke-dasharray": dash(n) }, svg);
+  });
+  const day = i => commits[i].date.slice(0, 10);
+  el("text", { x: x(0), y: H - 8, "text-anchor": commits.length === 1 ? "middle" : "start" }, svg).textContent = day(0);
+  if (commits.length > 1)
+    el("text", { x: x(commits.length - 1), y: H - 8, "text-anchor": "end" }, svg).textContent = day(commits.length - 1);
+
+  // Hovering shows every call's value at the nearest commit.
+  const guide = el("line", { class: "guide", y1: PAD.top, y2: H - PAD.bottom }, svg);
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  section.appendChild(tip);
+  svg.addEventListener("mousemove", event => {
+    const box = svg.getBoundingClientRect();
+    const px = (event.clientX - box.left) * W / box.width;
+    const i = commits.length === 1 ? 0 : Math.max(0, Math.min(commits.length - 1,
+      Math.round((px - PAD.left) / (W - PAD.left - PAD.right) * (commits.length - 1))));
+    guide.setAttribute("x1", x(i));
+    guide.setAttribute("x2", x(i));
+    guide.style.visibility = "visible";
+    showTip(tip, commits[i], metric, names);
+    const left = x(i) * box.width / W;
+    tip.style.left = `${left + 240 > box.width ? left - 232 : left + 12}px`;
+  });
+  svg.addEventListener("mouseleave", () => {
+    guide.style.visibility = "hidden";
+    tip.style.visibility = "hidden";
+  });
+  return section;
+}
+
+// On GitHub Pages (owner.github.io/repo/...) commits link to the repository.
+function commitUrl(sha) {
+  const owner = location.hostname.endsWith(".github.io") && location.hostname.split(".")[0];
+  const repo = location.pathname.split("/")[1];
+  return owner && repo ? `https://github.com/${owner}/${repo}/commit/${sha}` : null;
+}
+
+function showTip(tip, commit, metric, names) {
+  tip.replaceChildren();
+  const head = document.createElement("div");
+  head.className = "head";
+  const url = commitUrl(commit.sha);
+  const sha = document.createElement(url ? "a" : "span");
+  if (url) sha.href = url;
+  sha.textContent = commit.sha.slice(0, 7);
+  head.append(sha, ` ${commit.date.slice(0, 10)} ${commit.subject || ""}`);
+  tip.appendChild(head);
+  names.forEach((name, n) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.cssText = `width:10px;height:3px;background:${COLORS[n % COLORS.length]}`;
+    const value = document.createElement("b");
+    const v = commit.calls[name]?.[metric];
+    value.textContent = v == null ? (name in commit.calls ? "failed" : "-") : v.toLocaleString("en");
+    row.append(swatch, name, value);
+    tip.appendChild(row);
+  });
+  tip.style.visibility = "visible";
+}
+
+function render(commits) {
+  const names = callNames(commits);
+  const charts = document.getElementById("charts");
+  charts.appendChild(legend(names));
+  charts.appendChild(chart("CPU instructions", "instructions", commits, names));
+  charts.appendChild(chart("Fee (stroops)", "fee", commits, names));
+}
+
+function legend(names) {
+  const list = document.createElement("ul");
+  list.className = "legend";
+  names.forEach((name, n) => {
+    const item = document.createElement("li");
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = COLORS[n % COLORS.length];
+    if (n >= COLORS.length) swatch.style.backgroundImage = "repeating-linear-gradient(90deg, transparent 0 4px, var(--bg) 4px 6px)";
+    item.append(swatch, name);
+    list.appendChild(item);
+  });
+  return list;
+}
+
+load();
+</script>
+</body>
+</html>
