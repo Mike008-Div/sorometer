@@ -143,12 +143,14 @@ Caps can be plain integers or strings with units:
 | Baseline | Fails if a metric grows more than `--tolerance` percent (5); warns to refresh the baseline if it drops by more than twice that tolerance | `--baseline`, `--tolerance` |
 | Errors | A call failed unexpectedly | `--allow-errors` turns this into a warning |
 
+Warnings do not change the exit code unless you pass `--deny-warnings` to `run` or `compare`. Any warning then exits with code 1, like a failure, and a last line says how many warnings were treated as failures (on stderr with `--format json`). In the GitHub Action, set `args: --deny-warnings`.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Every check passed |
-| 1 | At least one check failed |
+| 1 | At least one check failed, or there was a warning and `--deny-warnings` is set |
 | 2 | The run could not complete (bad scenario, missing WASM, unreadable file) |
 
 ## GitHub Action inputs

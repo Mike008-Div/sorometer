@@ -10,7 +10,7 @@ Checks a report against network limits, a budget file and a baseline report.
 
 ## Rules
 
-- A check produces `Finding`s; only `Failure` findings change the exit code.
+- A check produces `Finding`s; only `Failure` findings change the exit code, unless the CLI runs with `--deny-warnings`.
 - Improvements never fail. Growth is compared per metric, in integer percent.
 - Unknown metric names in a budget file are an error, not ignored.
 
