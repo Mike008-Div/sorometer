@@ -5,6 +5,7 @@ use std::{
     fs,
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
+    time::Instant,
 };
 
 use soroban_env_host::InvocationResourceLimits;
@@ -172,6 +173,7 @@ fn measure(
     let call_args = args(env, &call.args, names)?;
 
     let mut failure = None;
+    let mut elapsed_ms = 0;
     for _ in 0..call.repeat {
         if call.advance_seconds > 0 {
             let ledger = env.ledger().get();
@@ -188,6 +190,7 @@ fn measure(
                 l.sequence_number = sequence;
             });
         }
+        let started = Instant::now();
         let result = catch_unwind(AssertUnwindSafe(|| {
             env.try_invoke_contract::<Val, soroban_sdk::Error>(
                 &contract,
@@ -195,6 +198,7 @@ fn measure(
                 call_args.clone(),
             )
         }));
+        elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         failure = match result {
             Ok(Ok(_)) => None,
             Ok(Err(Ok(e))) => Some(format!("{e:?}")),
@@ -218,6 +222,7 @@ fn measure(
                     outcome,
                     resources: Resources::default(),
                     fee: Fee::default(),
+                    elapsed_ms,
                 })
             }
         };
@@ -249,6 +254,7 @@ fn measure(
             persistent_entry_rent: fee.persistent_entry_rent,
             temporary_entry_rent: fee.temporary_entry_rent,
         },
+        elapsed_ms,
     })
 }
 
@@ -477,5 +483,38 @@ function = "boo"
             err.contains("can't read WASM for contract `ghost`"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn elapsed_ms_is_recorded_for_every_call() {
+        let scenario = Scenario::parse(
+            r#"
+accounts = ["alice", "bob"]
+
+[[tokens]]
+name = "usdc"
+admin = "alice"
+mint = { alice = 1_000 }
+
+[[calls]]
+name = "ok_call"
+contract = "usdc"
+function = "transfer"
+args = ["@alice", "@bob", "i128:10"]
+repeat = 2
+
+[[calls]]
+name = "unknown_fn"
+contract = "usdc"
+function = "no_such_function"
+"#,
+        )
+        .unwrap();
+        let report = run(&scenario).unwrap();
+        assert_eq!(report.measurements.len(), 2);
+        let value = serde_json::to_value(&report).unwrap();
+        for m in value["measurements"].as_array().unwrap() {
+            assert!(m["elapsed_ms"].as_u64().is_some(), "{m}");
+        }
     }
 }

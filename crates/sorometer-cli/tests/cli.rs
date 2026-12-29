@@ -66,6 +66,49 @@ fn run_prints_a_table_and_writes_json() {
     assert!(stdout.contains("transfer"), "{stdout}");
     let json = fs::read_to_string(&report).unwrap();
     assert!(json.contains("\"instructions\""), "{json}");
+    assert!(json.contains("\"elapsed_ms\""), "{json}");
+}
+
+#[test]
+fn time_flag_shows_elapsed_column_only_when_requested() {
+    let dir = scratch("time-flag");
+    let config = dir.join("sorometer.toml");
+    let report = dir.join("report.json");
+    fs::write(&config, TRANSFER).unwrap();
+
+    let default_out = bin()
+        .args(["run", "-c"])
+        .arg(&config)
+        .args(["-o"])
+        .arg(&report)
+        .output()
+        .unwrap();
+    let default_stdout = String::from_utf8_lossy(&default_out.stdout);
+    assert!(default_out.status.success(), "{default_stdout}");
+    assert!(!default_stdout.contains("Time (ms)"), "{default_stdout}");
+
+    for format in ["table", "markdown"] {
+        let out = bin()
+            .args(["run", "-c"])
+            .arg(&config)
+            .args(["--time", "--format", format])
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{stdout}");
+        assert!(stdout.contains("Time (ms)"), "{stdout}");
+    }
+
+    let cmp = bin()
+        .arg("compare")
+        .arg(&report)
+        .arg(&report)
+        .arg("--time")
+        .output()
+        .unwrap();
+    let cmp_stdout = String::from_utf8_lossy(&cmp.stdout);
+    assert!(cmp.status.success(), "{cmp_stdout}");
+    assert!(cmp_stdout.contains("Time (ms)"), "{cmp_stdout}");
 }
 
 #[test]
@@ -355,4 +398,43 @@ fn run_lists_searched_directories_when_config_is_missing() {
     assert!(stderr.contains("searched directories"));
     assert!(stderr.contains(&subdirectory.display().to_string()));
     assert!(stderr.contains(&root.display().to_string()));
+}
+
+#[test]
+fn unused_names_warn_on_stderr_without_failing() {
+    let dir = scratch("unused-names");
+    let config = dir.join("sorometer.toml");
+    let unused = TRANSFER.replace("\"bob\"]", "\"bob\", \"carol\"]");
+    fs::write(&config, unused).unwrap();
+
+    let out = bin()
+        .args(["run", "--format", "json", "-c"])
+        .arg(&config)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    assert_eq!(
+        stderr,
+        "warning: account `carol` is defined but nothing in the scenario uses it\n"
+    );
+    assert!(!stdout.contains("carol"), "{stdout}");
+}
+
+#[test]
+fn example_and_starter_scenarios_have_no_unused_names() {
+    let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sorometer.toml");
+    let starter = scratch("starter").join("sorometer.toml");
+    assert!(bin()
+        .args(["init", "--force"])
+        .arg(&starter)
+        .status()
+        .unwrap()
+        .success());
+
+    for path in [example, starter] {
+        let scenario = sorometer_core::Scenario::load(&path).unwrap();
+        assert!(scenario.warnings().is_empty(), "{}", path.display());
+    }
 }

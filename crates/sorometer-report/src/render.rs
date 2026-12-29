@@ -20,6 +20,15 @@ impl Format {
     }
 }
 
+/// Options that control table and Markdown rendering. JSON output always
+/// retains raw values and scenario order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RenderOptions {
+    pub human_bytes: bool,
+    pub sort_by: Option<Metric>,
+    pub show_time: bool,
+}
+
 const COLUMNS: [Metric; 6] = [
     Metric::Instructions,
     Metric::MemBytes,
@@ -116,8 +125,13 @@ fn ordered_measurements(
     items
 }
 
-fn rows(report: &Report, human_bytes: bool, sort_by: Option<Metric>) -> Vec<Vec<String>> {
-    ordered_measurements(report, sort_by)
+fn elapsed_cell(elapsed_ms: u64) -> String {
+    thousands(i64::try_from(elapsed_ms).unwrap_or(i64::MAX))
+}
+
+fn rows(report: &Report, options: RenderOptions) -> Vec<Vec<String>> {
+    let blank_cols = COLUMNS.len() + usize::from(options.show_time);
+    ordered_measurements(report, options.sort_by)
         .into_iter()
         .map(|m| {
             let mut row = vec![m.name.clone()];
@@ -126,13 +140,16 @@ fn rows(report: &Report, human_bytes: bool, sort_by: Option<Metric>) -> Vec<Vec<
                     row.extend(
                         COLUMNS
                             .iter()
-                            .map(|&c| cell(report, c, c.value(m), human_bytes)),
+                            .map(|&c| cell(report, c, c.value(m), options.human_bytes)),
                     );
+                    if options.show_time {
+                        row.push(elapsed_cell(m.elapsed_ms));
+                    }
                 }
                 // The message goes under the table, so a long error does not
                 // widen every column.
                 Outcome::Error { .. } => {
-                    row.extend(std::iter::repeat_n("-".to_string(), COLUMNS.len()));
+                    row.extend(std::iter::repeat_n("-".to_string(), blank_cols));
                 }
             }
             row
@@ -151,9 +168,12 @@ fn errors(report: &Report) -> Vec<String> {
         .collect()
 }
 
-fn headers() -> Vec<String> {
+fn headers(show_time: bool) -> Vec<String> {
     let mut h = vec!["Call".to_string()];
     h.extend(COLUMNS.iter().map(|&c| header(c).to_string()));
+    if show_time {
+        h.push("Time (ms)".to_string());
+    }
     h
 }
 
@@ -200,8 +220,8 @@ fn markdown_table(headers: &[String], rows: &[Vec<String>]) -> Vec<String> {
     out
 }
 
-fn table(report: &Report, human_bytes: bool, sort_by: Option<Metric>) -> String {
-    let mut out = aligned(&headers(), &rows(report, human_bytes, sort_by));
+fn table(report: &Report, options: RenderOptions) -> String {
+    let mut out = aligned(&headers(options.show_time), &rows(report, options));
     out.extend(errors(report));
     out.push(String::new());
     out.push(format!(
@@ -216,8 +236,8 @@ fn markdown_cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
 
-fn markdown(report: &Report, human_bytes: bool, sort_by: Option<Metric>) -> String {
-    let mut out = markdown_table(&headers(), &rows(report, human_bytes, sort_by));
+fn markdown(report: &Report, options: RenderOptions) -> String {
+    let mut out = markdown_table(&headers(options.show_time), &rows(report, options));
     let failed = errors(report);
     if !failed.is_empty() {
         out.push(String::new());
@@ -282,12 +302,31 @@ pub fn render_sorted(
     human_bytes: bool,
     sort_by: Option<Metric>,
 ) -> String {
+    render_with_options(
+        report,
+        findings,
+        format,
+        RenderOptions {
+            human_bytes,
+            sort_by,
+            show_time: false,
+        },
+    )
+}
+
+/// Renders a report with [`RenderOptions`].
+pub fn render_with_options(
+    report: &Report,
+    findings: &[Finding],
+    format: Format,
+    options: RenderOptions,
+) -> String {
     let mut out = match format {
         Format::Json => {
             return serde_json::to_string_pretty(report).expect("reports always serialize")
         }
-        Format::Table => table(report, human_bytes, sort_by),
-        Format::Markdown => markdown(report, human_bytes, sort_by),
+        Format::Table => table(report, options),
+        Format::Markdown => markdown(report, options),
     };
     push_findings(&mut out, findings, format);
     out
@@ -322,18 +361,23 @@ fn change(metric: Metric, old: i64, new: i64, human_bytes: bool) -> String {
 fn diff_rows(
     baseline: &Report,
     current: &Report,
-    human_bytes: bool,
-    sort_by: Option<Metric>,
+    options: RenderOptions,
 ) -> (Vec<Vec<String>>, String) {
-    let blank = || std::iter::repeat_n("-".to_string(), COLUMNS.len());
-    let values = |m| {
-        COLUMNS
+    let blank_cols = COLUMNS.len() + usize::from(options.show_time);
+    let blank = || std::iter::repeat_n("-".to_string(), blank_cols);
+    let values = |m: &crate::model::Measurement| {
+        let mut row: Vec<String> = COLUMNS
             .iter()
-            .map(move |&c| value(c, c.value(m), human_bytes))
+            .map(|&c| value(c, c.value(m), options.human_bytes))
+            .collect();
+        if options.show_time {
+            row.push(elapsed_cell(m.elapsed_ms));
+        }
+        row
     };
     let (mut changed, mut unchanged, mut added, mut removed) = (0, 0, 0, 0);
     let mut rows = Vec::new();
-    for m in ordered_measurements(current, sort_by) {
+    for m in ordered_measurements(current, options.sort_by) {
         let mut row = Vec::new();
         match (baseline.get(&m.name), &m.outcome) {
             // The error is listed under the table.
@@ -352,8 +396,11 @@ fn diff_rows(
                 row.extend(
                     COLUMNS
                         .iter()
-                        .map(|&c| change(c, c.value(before), c.value(m), human_bytes)),
+                        .map(|&c| change(c, c.value(before), c.value(m), options.human_bytes)),
                 );
+                if options.show_time {
+                    row.push(elapsed_cell(m.elapsed_ms));
+                }
             }
             (Some(_), Outcome::Ok) => {
                 row.push(format!("{} (failed in baseline)", m.name));
@@ -416,11 +463,32 @@ pub fn render_diff_sorted(
     human_bytes: bool,
     sort_by: Option<Metric>,
 ) -> String {
-    let (rows, summary) = diff_rows(baseline, current, human_bytes, sort_by);
+    render_diff_with_options(
+        baseline,
+        current,
+        findings,
+        format,
+        RenderOptions {
+            human_bytes,
+            sort_by,
+            show_time: false,
+        },
+    )
+}
+
+/// Renders a diff between `baseline` and `current` with [`RenderOptions`].
+pub fn render_diff_with_options(
+    baseline: &Report,
+    current: &Report,
+    findings: &[Finding],
+    format: Format,
+    options: RenderOptions,
+) -> String {
+    let (rows, summary) = diff_rows(baseline, current, options);
     let mut lines = match format {
-        Format::Json => return render_with_human_bytes(current, findings, format, human_bytes),
-        Format::Table => aligned(&headers(), &rows),
-        Format::Markdown => markdown_table(&headers(), &rows),
+        Format::Json => return render_with_options(current, findings, format, options),
+        Format::Table => aligned(&headers(options.show_time), &rows),
+        Format::Markdown => markdown_table(&headers(options.show_time), &rows),
     };
     let failed = errors(current);
     if !failed.is_empty() && format == Format::Markdown {
@@ -694,5 +762,36 @@ mod tests {
             out.find("expensive").unwrap() < out.find("cheap").unwrap(),
             "{out}"
         );
+    }
+
+    #[test]
+    fn time_column_is_hidden_by_default_and_shown_with_option() {
+        let mut m = measurement("timed", 100, 10);
+        m.elapsed_ms = 1_234;
+        let r = report(vec![m]);
+
+        let default_table = render(&r, &[], Format::Table);
+        assert!(!default_table.contains("Time (ms)"), "{default_table}");
+
+        let opts = RenderOptions {
+            show_time: true,
+            ..RenderOptions::default()
+        };
+        let timed_table = render_with_options(&r, &[], Format::Table, opts);
+        assert!(timed_table.contains("Time (ms)"), "{timed_table}");
+        assert!(timed_table.contains("1,234"), "{timed_table}");
+
+        let timed_md = render_with_options(&r, &[], Format::Markdown, opts);
+        assert!(timed_md.contains("| Time (ms) |"), "{timed_md}");
+        assert!(timed_md.contains("| 1,234 |"), "{timed_md}");
+
+        let json = render(&r, &[], Format::Json);
+        assert!(json.contains("\"elapsed_ms\": 1234"), "{json}");
+
+        let base = report(vec![measurement("timed", 100, 10)]);
+        let diff = render_diff_with_options(&base, &r, &[], Format::Table, opts);
+        assert!(diff.contains("Time (ms)"), "{diff}");
+        assert!(diff.contains("1,234"), "{diff}");
+        assert!(diff.contains("0 changed, 1 unchanged"), "{diff}");
     }
 }

@@ -793,4 +793,24 @@ write_entries = 10
         let err = Budget::parse("[calls.a]\ninstructions = \"1.5\"\n").unwrap_err();
         assert!(err.to_string().contains("must be an integer"), "{err}");
     }
+
+    #[test]
+    fn elapsed_ms_is_excluded_from_metrics_budgets_and_baselines() {
+        assert_eq!(Metric::from_name("elapsed_ms"), None);
+        assert!(Budget::parse("[calls.a]\nelapsed_ms = 1\n").is_err());
+
+        let base = report(vec![measurement("a", 100, 10)]);
+        let mut later_m = measurement("a", 100, 10);
+        later_m.elapsed_ms = 60_000;
+        let current = report(vec![later_m]);
+        let findings = check(
+            &current,
+            &CheckOptions {
+                baseline: Some(&base),
+                tolerance_pct: 1,
+                ..Default::default()
+            },
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
 }

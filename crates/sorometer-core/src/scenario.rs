@@ -274,6 +274,10 @@ pub enum ScenarioError {
     ZeroRepeat(String),
     #[error("the scenario has no calls")]
     NoCalls,
+    #[error("call `{0}`: expect_error needs the call to fail, so it can't be combined with expect = \"ok\"")]
+    ExpectErrorWithOk(String),
+    #[error("call `{0}`: expect_error is empty; give the text the failure message must contain")]
+    EmptyExpectError(String),
     #[error("{context}: environment variable `{name}` is not set")]
     UnsetEnvVar { context: String, name: String },
     #[error("{context}: environment variable `{name}` is not valid UTF-8")]
@@ -350,6 +354,43 @@ impl Scenario {
 
     pub fn wasm_path(&self, contract: &ContractSpec) -> PathBuf {
         self.root.join(&contract.wasm)
+    }
+
+    /// One warning for each account, token or contract that nothing in the
+    /// scenario refers to. Expects a validated scenario, which `load` and
+    /// `parse` return.
+    pub fn warnings(&self) -> Vec<String> {
+        let used = self.referenced_names();
+        let accounts = self.accounts.iter().map(|name| ("account", name));
+        let tokens = self.tokens.iter().map(|t| ("token", &t.name));
+        let contracts = self.contracts.iter().map(|c| ("contract", &c.name));
+        accounts
+            .chain(tokens)
+            .chain(contracts)
+            .filter(|(_, name)| !used.contains(*name))
+            .map(|(kind, name)| {
+                format!("{kind} `{name}` is defined but nothing in the scenario uses it")
+            })
+            .collect()
+    }
+
+    /// Names used as a call's contract, an `@name` argument, a token admin or
+    /// a mint recipient.
+    fn referenced_names(&self) -> HashSet<String> {
+        let mut used = HashSet::new();
+        for token in &self.tokens {
+            used.insert(token.admin.clone());
+            used.extend(token.mint.keys().cloned());
+        }
+        used.extend(self.calls.iter().map(|call| call.contract.clone()));
+        let constructor_args = self.contracts.iter().flat_map(|c| &c.constructor);
+        let call_args = self.calls.iter().flat_map(|c| &c.args);
+        for text in constructor_args.chain(call_args) {
+            if let Ok(Arg::Address(name)) = parse_arg(text) {
+                used.insert(name);
+            }
+        }
+        used
     }
 
     fn validate(&self) -> Result<(), ScenarioError> {
@@ -1003,5 +1044,83 @@ function = "increment"
         .unwrap_err()
         .to_string();
         assert!(empty_name.contains("empty variable name"), "{empty_name}");
+    }
+
+    fn warnings(text: &str) -> Vec<String> {
+        Scenario::parse(text).unwrap().warnings()
+    }
+
+    #[test]
+    fn warns_about_each_unused_name_and_its_kind() {
+        assert!(warnings(GOOD).is_empty());
+
+        let extra = GOOD.replace("\"bob\"]", "\"bob\", \"carol\"]")
+            + r#"
+[[tokens]]
+name = "eurc"
+admin = "alice"
+
+[[contracts]]
+name = "old"
+wasm = "old.wasm"
+"#;
+        assert_eq!(
+            warnings(&extra),
+            [
+                "account `carol` is defined but nothing in the scenario uses it",
+                "token `eurc` is defined but nothing in the scenario uses it",
+                "contract `old` is defined but nothing in the scenario uses it",
+            ]
+        );
+    }
+
+    #[test]
+    fn token_admins_and_mint_recipients_count_as_used() {
+        let text = r#"
+accounts = ["issuer", "holder"]
+
+[[tokens]]
+name = "usdc"
+admin = "issuer"
+mint = { holder = 1_000 }
+
+[[calls]]
+name = "decimals"
+contract = "usdc"
+function = "decimals"
+"#;
+        assert!(warnings(text).is_empty());
+        assert_eq!(
+            warnings(&text.replace("mint = { holder = 1_000 }", "")),
+            ["account `holder` is defined but nothing in the scenario uses it"]
+        );
+    }
+
+    #[test]
+    fn constructor_and_call_arguments_count_as_used() {
+        let text = r#"
+accounts = ["owner", "alice"]
+
+[[contracts]]
+name = "registry"
+wasm = "registry.wasm"
+
+[[contracts]]
+name = "vault"
+wasm = "vault.wasm"
+constructor = ["@registry", "address:owner"]
+
+[[calls]]
+name = "balance"
+contract = "vault"
+function = "balance"
+args = ["@alice"]
+"#;
+        assert!(warnings(text).is_empty());
+        // Text that only looks like a name is not a reference.
+        assert_eq!(
+            warnings(&text.replace("@alice", "string:@alice")),
+            ["account `alice` is defined but nothing in the scenario uses it"]
+        );
     }
 }

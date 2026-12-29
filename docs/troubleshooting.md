@@ -9,6 +9,9 @@ The constructor panicked or the arguments do not match it. Check `constructor` i
 **`call `x`: `y` is not a valid ...`**
 An argument does not parse. Every argument needs a type prefix (`u32:1`, not `1`), except `@name` and `void`. See [configuration](configuration.md#arguments).
 
+**`warning: contract `x` is defined but nothing in the scenario uses it`**
+The entry is left over, or a call or argument names another entry by mistake. Remove it, or fix the reference. The run continues either way.
+
 **A call shows `error: Error(Contract, #N)`**
 The contract returned its error code `N`. If that failure is what you want to measure, set `expect_error = "Error(Contract, #N)"` on the call (or `expect = "error"` to accept any failure); otherwise fix the scenario so the call can succeed (missing balance, wrong order of calls, a value the contract rejects).
 

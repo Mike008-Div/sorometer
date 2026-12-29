@@ -66,6 +66,10 @@ pub struct Measurement {
     pub outcome: Outcome,
     pub resources: Resources,
     pub fee: Fee,
+    /// Wall-clock duration of the measured invocation, in milliseconds.
+    /// Informational only: excluded from `METRICS`, budgets and baselines.
+    #[serde(default)]
+    pub elapsed_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,6 +242,7 @@ pub(crate) mod fixtures {
                 total: fee,
                 ..Fee::default()
             },
+            elapsed_ms: 0,
         }
     }
 
@@ -297,6 +302,25 @@ mod tests {
             Report::from_json(&reshaped),
             Err(ReportError::NewerFormat { .. })
         ));
+    }
+
+    #[test]
+    fn older_reports_without_elapsed_ms_still_load() {
+        let legacy = serde_json::json!({
+            "version": 1,
+            "limits": limits(),
+            "measurements": [{
+                "name": "a",
+                "contract": "counter",
+                "function": "increment",
+                "outcome": { "status": "ok" },
+                "resources": Resources::default(),
+                "fee": Fee::default(),
+            }]
+        })
+        .to_string();
+        let parsed = Report::from_json(&legacy).unwrap();
+        assert_eq!(parsed.measurements[0].elapsed_ms, 0);
     }
 
     #[test]

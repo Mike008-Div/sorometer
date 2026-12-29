@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 - Environment variable expansion (`${VAR}`, `${VAR:-default}`, and `$${` for a literal `${`) in `contracts.wasm`, `contracts.constructor`, and `calls.args`, evaluated after TOML parsing.
+- `Measurement.elapsed_ms` records wall-clock milliseconds for each measured call in JSON reports (with `#[serde(default)]` so older reports still load), and `--time` shows a `Time (ms)` column in table and Markdown output. Excluded from `METRICS`, budgets, and baseline checks. Library users get `RenderOptions`, `render_with_options`, and `render_diff_with_options`.
 - `advance_seconds` accepts durations such as `"2h"` or `"1d 12h"` as well as a number of seconds.
 - `sorometer compare --budget <file>` applies a budget file to two saved reports, like `run --budget`.
 - Calls accept `expect_error = "..."`: the call only passes if its failure message contains that text, so a scenario can't silently measure a different failure path. It implies `expect = "error"`.
@@ -21,6 +22,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Release workflow: a `v*` tag builds `sorometer` for Linux (x86_64, arm64), macOS (Apple silicon, Intel) and Windows (x86_64) and attaches the archives and a `SHA256SUMS` file to the GitHub release.
 - Architecture overview (`docs/architecture.md`) and decision records (`docs/adr/`) for the design choices behind the runner, the report, the checks, the action and the argument syntax.
 - `examples/vault`: deposits and withdrawals of a Stellar Asset Contract token through a vault contract, so the examples measure cross-contract calls. `examples/sorometer.toml` profiles deposit, withdraw, a balance read and a refused withdrawal, and `examples/budget.toml` caps deposit and withdraw.
+- `sorometer run` warns on stderr about each account, token or contract that nothing in the scenario uses. The exit code does not change. Library users get `Scenario::warnings`.
 
 ### Changed
 - The GitHub Action downloads and SHA-256-verifies the prebuilt release binary for the runner's OS and architecture when run from a release tag (`v*`), falling back to `cargo install` when unavailable.
