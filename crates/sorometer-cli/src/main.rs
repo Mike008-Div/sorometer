@@ -253,6 +253,9 @@ fn run(cli: Cli) -> Result<bool, String> {
                 None => find_config_file()?,
             };
             let scenario = Scenario::load(&config).map_err(|e| e.to_string())?;
+            for warning in scenario.warnings() {
+                eprintln!("warning: {warning}");
+            }
             let report = sorometer_core::run(&scenario).map_err(|e| e.to_string())?;
             if let Some(path) = &output {
                 let json = serde_json::to_string_pretty(&report).expect("reports always serialize");

@@ -40,6 +40,8 @@ expect_error = "Error(Contract, #3)"
 
 Names are shared between accounts, tokens and contracts, so each must be unique. Calls run in order on one ledger: later calls see what earlier calls wrote. Authorization is mocked, so every `require_auth` passes.
 
+An account, token or contract that nothing refers to gets a warning on stderr before the run. It counts as used if it is a call's `contract`, a token `admin`, a mint recipient, or an `@name` in call or constructor arguments. The warning does not change the exit code.
+
 ### Arguments
 
 | Form | Example |
