@@ -33,6 +33,7 @@
   - changed-files:
       - any-glob-to-any-file:
           - "action.yml"
+          - "scripts/annotate.sh"
 
 "module:devx":
   - changed-files:
