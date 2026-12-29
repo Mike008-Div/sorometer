@@ -47,6 +47,9 @@ struct CheckArgs {
     /// Warn when a call uses at least this share of a network limit, in percent (1-100).
     #[arg(long, default_value_t = 80, value_parser = clap::value_parser!(u32).range(1..=100))]
     warn_at: u32,
+    /// Exit with code 1 if there are any warnings, as if they were failures.
+    #[arg(long)]
+    deny_warnings: bool,
     /// Output format: table, markdown or json.
     #[arg(long, default_value = "table")]
     format: String,
@@ -180,12 +183,14 @@ fn sort_of(name: Option<&str>) -> Result<Option<Metric>, String> {
 }
 
 /// Prints the rendered output, or with `--quiet` only the findings, and
-/// returns whether every check passed.
+/// returns whether every check passed. With `deny_warnings`, any warning
+/// counts as a failure.
 fn print_result(
     rendered: impl FnOnce() -> String,
     findings: &[Finding],
     format: Format,
     quiet: bool,
+    deny_warnings: bool,
 ) -> bool {
     let colour = format != Format::Json && color::for_stdout();
     if quiet && format != Format::Json {
@@ -196,7 +201,20 @@ fn print_result(
     } else {
         println!("{}", color::paint(&rendered(), colour));
     }
-    !findings.iter().any(|f| f.kind == FindingKind::Failure)
+    let count = |kind| findings.iter().filter(|f| f.kind == kind).count();
+    let warnings = count(FindingKind::Warning);
+    let denied = deny_warnings && warnings > 0;
+    if denied {
+        let plural = if warnings == 1 { "" } else { "s" };
+        let summary = format!("{warnings} warning{plural} treated as failures (--deny-warnings)");
+        // JSON on stdout has to stay parseable.
+        if format == Format::Json {
+            eprintln!("{summary}");
+        } else {
+            println!("\n{summary}");
+        }
+    }
+    count(FindingKind::Failure) == 0 && !denied
 }
 
 fn report_and_check(
@@ -204,6 +222,7 @@ fn report_and_check(
     options: &CheckOptions,
     format: Format,
     quiet: bool,
+    deny_warnings: bool,
     render_options: RenderOptions,
 ) -> bool {
     let findings = check(report, options);
@@ -212,6 +231,7 @@ fn report_and_check(
         &findings,
         format,
         quiet,
+        deny_warnings,
     )
 }
 
@@ -254,6 +274,7 @@ fn run(cli: Cli) -> Result<bool, String> {
                 &options,
                 format,
                 check.quiet,
+                check.deny_warnings,
                 RenderOptions {
                     human_bytes: check.human,
                     sort_by,
@@ -297,6 +318,7 @@ fn run(cli: Cli) -> Result<bool, String> {
                 &findings,
                 format,
                 check.quiet,
+                check.deny_warnings,
             ))
         }
         Command::Init { path, force } => {
