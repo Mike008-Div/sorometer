@@ -145,7 +145,9 @@ fn hex(value: &str) -> Result<Vec<u8>, ArgError> {
         ty: "bytes",
         value: value.into(),
     };
-    if !digits.len().is_multiple_of(2) {
+    // Hex digits only: slicing below by byte offset needs ASCII, and
+    // `from_str_radix` would take a sign.
+    if !digits.len().is_multiple_of(2) || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(invalid());
     }
     (0..digits.len())
@@ -233,6 +235,20 @@ mod tests {
         testutils::{Address as _, EnvTestConfig},
         TryFromVal,
     };
+
+    /// Found by fuzzing: a character of several bytes was cut in two.
+    #[test]
+    fn bytes_that_are_not_hex_are_an_error() {
+        for value in ["aéb", "é", "0xaéb", "+1", "-1", "zz", "0x0x"] {
+            assert_eq!(
+                parse_arg(&format!("bytes:{value}")),
+                Err(ArgError::InvalidValue {
+                    ty: "bytes",
+                    value: value.into()
+                })
+            );
+        }
+    }
 
     #[test]
     fn parses_every_type() {
