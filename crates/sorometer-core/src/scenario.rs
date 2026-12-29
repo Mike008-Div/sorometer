@@ -1002,13 +1002,16 @@ wasm = "counter.wasm"
 name = "inc"
 contract = "counter"
 function = "increment"
-${EXTRA_KEY} = 1
+"${EXTRA_KEY}" = 1
 "#,
             |_| Ok("repeat".into()),
         )
         .unwrap_err()
         .to_string();
-        assert!(key_err.contains("unknown field"), "{key_err}");
+        assert!(
+            key_err.contains("unknown field `${EXTRA_KEY}`"),
+            "{key_err}"
+        );
 
         // Invalid syntax errors name the element.
         let unclosed = Scenario::parse_with_env(
