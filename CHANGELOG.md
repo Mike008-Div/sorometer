@@ -12,6 +12,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Without `-c`, `sorometer run` looks for `sorometer.toml` in the current directory and each parent up to the repository root, and prints which file it used.
 - Budget caps accept unit strings: `B`/`KB`/`KiB`/`MB`/`MiB` for byte metrics, `stroops`/`XLM` (including fractional XLM) for `fee`, and `_`-separated integer strings for all metrics.
 - `sorometer run --max-headroom <pct>` warns when a measured value is below its budget cap (including `[calls."*"]` wildcard caps) by more than the configured percentage.
+- `sorometer run` and `sorometer compare` accept `--deny-warnings`: any warning makes the exit code 1, and the output says the warnings were treated as failures.
 - Cost history: every push to `main` appends the example report to `cost-history/history.json` on `gh-pages`, with a page charting each call's instructions and fee over commits. `docs/cost-history.md` explains how to do the same in your project.
 - The GitHub Action adds an error or warning annotation for each finding, caches the compiled `sorometer` binary between runs, and can take its baseline from a branch with the `baseline-from-branch`, `baseline-artifact` and `github-token` inputs.
 - `sorometer run` and `sorometer compare` accept `--sort <metric>` to order table and Markdown rows largest-first (JSON keeps scenario order). Library users get `render_sorted` and `render_diff_sorted`.
