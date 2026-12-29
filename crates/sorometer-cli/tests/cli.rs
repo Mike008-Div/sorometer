@@ -201,6 +201,32 @@ fn deny_warnings_fails_a_run_only_when_there_are_warnings() {
 }
 
 #[test]
+fn deny_warnings_works_on_compare_and_keeps_json_parseable() {
+    let dir = scratch("deny-warnings-compare");
+    let config = dir.join("sorometer.toml");
+    let budget = dir.join("budget.toml");
+    let report = dir.join("report.json");
+    fs::write(&config, TRANSFER).unwrap();
+    fs::write(&budget, "[calls.gone]\nfee = 1\n").unwrap();
+    let report = report.to_str().unwrap();
+    let (code, ..) = output_of(&["run", "-c", config.to_str().unwrap(), "-o", report]);
+    assert_eq!(code, Some(0));
+
+    let clean = ["compare", report, report, "--deny-warnings"];
+    let warned = [&clean[..], &["--budget", budget.to_str().unwrap()]].concat();
+    assert_eq!(output_of(&clean).0, Some(0));
+
+    let (code, stdout, _) = output_of(&warned);
+    assert_eq!(code, Some(1), "{stdout}");
+    assert!(stdout.contains("1 warning treated as failures"), "{stdout}");
+
+    let (code, stdout, stderr) = output_of(&[&warned[..], &["--format", "json"]].concat());
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(stdout.trim_end().ends_with('}'), "{stdout}");
+    assert!(stderr.contains("1 warning treated as failures"), "{stderr}");
+}
+
+#[test]
 fn compare_applies_budget_and_exits_1_on_overrun() {
     let dir = scratch("compare-budget");
     let config = dir.join("sorometer.toml");
