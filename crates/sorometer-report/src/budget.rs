@@ -14,6 +14,8 @@ use crate::model::{Metric, Outcome, Report, METRICS};
 /// instructions = 2_000_000
 /// fee = 50_000
 /// ```
+///
+/// A `*` in a name matches any run of characters, as in `[calls."swap_*"]`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
@@ -212,6 +214,53 @@ impl Budget {
         }
         Ok(Budget { calls })
     }
+
+    /// The caps for a call: its exact table if there is one, otherwise the
+    /// matching pattern with the most literal text (`"*"` has none, so it comes
+    /// last). `Err` holds two patterns that match equally well.
+    fn caps_for(&self, call: &str) -> Result<Option<&CallBudget>, (&str, &str)> {
+        if let Some(caps) = self.calls.get(call) {
+            return Ok(Some(caps));
+        }
+        let mut matching: Vec<_> = self
+            .calls
+            .iter()
+            .filter(|(pattern, _)| matches_pattern(pattern, call))
+            .map(|(pattern, caps)| (literal_len(pattern), pattern.as_str(), caps))
+            .collect();
+        // Stable, so equally specific patterns stay in name order.
+        matching.sort_by_key(|(len, ..)| std::cmp::Reverse(*len));
+        match matching[..] {
+            [(a_len, a, _), (b_len, b, _), ..] if a_len == b_len => Err((a, b)),
+            [(.., caps), ..] => Ok(Some(caps)),
+            [] => Ok(None),
+        }
+    }
+}
+
+/// Characters in a pattern that are not `*`: the more, the more specific.
+fn literal_len(pattern: &str) -> usize {
+    pattern.chars().filter(|c| *c != '*').count()
+}
+
+/// Whether `name` matches `pattern`, where each `*` stands for any run of
+/// characters, including none.
+fn matches_pattern(pattern: &str, name: &str) -> bool {
+    let Some((prefix, rest)) = pattern.split_once('*') else {
+        return pattern == name;
+    };
+    let Some(mut name) = name.strip_prefix(prefix) else {
+        return false;
+    };
+    let (middle, suffix) = rest.rsplit_once('*').unwrap_or(("", rest));
+    // Taking the first match of each part leaves the most text for the others.
+    for part in middle.split('*') {
+        let Some(at) = name.find(part) else {
+            return false;
+        };
+        name = &name[at + part.len()..];
+    }
+    name.ends_with(suffix)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,10 +349,20 @@ pub fn check(report: &Report, options: &CheckOptions) -> Vec<Finding> {
         }
     }
     if let Some(budget) = options.budget {
-        let wildcard = budget.calls.get("*");
         for m in &report.measurements {
-            let Some(caps) = budget.calls.get(&m.name).or(wildcard) else {
-                continue;
+            let caps = match budget.caps_for(&m.name) {
+                Ok(Some(caps)) => caps,
+                Ok(None) => continue,
+                Err((a, b)) => {
+                    out.push(finding(
+                        FindingKind::Failure,
+                        format!(
+                            "`{}` matches budget patterns `{a}` and `{b}` equally well; add a table for the call or make one pattern more specific",
+                            m.name
+                        ),
+                    ));
+                    continue;
+                }
             };
             if m.outcome != Outcome::Ok {
                 continue;
@@ -334,12 +393,19 @@ pub fn check(report: &Report, options: &CheckOptions) -> Vec<Finding> {
             }
         }
         for call in budget.calls.keys().filter(|call| call.as_str() != "*") {
-            if report.get(call).is_none() {
-                out.push(finding(
-                    FindingKind::Warning,
-                    format!("budget names `{call}`, which the scenario does not run"),
-                ));
+            if report
+                .measurements
+                .iter()
+                .any(|m| matches_pattern(call, &m.name))
+            {
+                continue;
             }
+            let message = if call.contains('*') {
+                format!("budget pattern `{call}` matches no call in the scenario")
+            } else {
+                format!("budget names `{call}`, which the scenario does not run")
+            };
+            out.push(finding(FindingKind::Warning, message));
         }
     }
     if let Some(baseline) = options.baseline {
@@ -812,5 +878,102 @@ write_entries = 10
             },
         );
         assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn patterns_match_any_run_of_characters() {
+        for (pattern, name) in [
+            ("*", ""),
+            ("*", "swap"),
+            ("swap_*", "swap_small"),
+            ("swap_*", "swap_"),
+            ("*_hop", "swap_multi_hop"),
+            ("swap_*_hop", "swap_multi_hop"),
+            ("*multi*", "swap_multi_hop"),
+            ("a*b*c", "a-b-b-c"),
+            ("vault *", "vault déposit"),
+            ("swap", "swap"),
+        ] {
+            assert!(matches_pattern(pattern, name), "{pattern} {name}");
+        }
+        for (pattern, name) in [
+            ("swap_*", "swap"),
+            ("swap_*", "my_swap_small"),
+            ("*_hop", "swap_hops"),
+            // The two ends may not share the same text.
+            ("one*one", "one"),
+            ("a*b*c", "a-c-b"),
+            ("swap", "swap_small"),
+        ] {
+            assert!(!matches_pattern(pattern, name), "{pattern} {name}");
+        }
+    }
+
+    fn check_budget(budget: &str, calls: &[&str]) -> Vec<Finding> {
+        let budget = Budget::parse(budget).unwrap();
+        let r = report(calls.iter().map(|c| measurement(c, 1_000, 10)).collect());
+        check(
+            &r,
+            &CheckOptions {
+                budget: Some(&budget),
+                ..Default::default()
+            },
+        )
+    }
+
+    #[test]
+    fn a_pattern_that_matches_no_call_warns() {
+        let budget = "[calls.\"swap_*\"]\nfee = 100\n[calls.\"mint_*\"]\nfee = 100\n";
+        let f = check_budget(budget, &["swap_small"]);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].kind, FindingKind::Warning);
+        assert_eq!(
+            f[0].message,
+            "budget pattern `mint_*` matches no call in the scenario"
+        );
+    }
+
+    #[test]
+    fn exact_names_beat_patterns_and_longer_patterns_beat_shorter() {
+        // Each cap is different, so the message shows which table applied.
+        let f = check_budget(
+            r#"
+[calls."*"]
+instructions = 1
+[calls."swap_*"]
+instructions = 2
+[calls."swap_multi_*"]
+instructions = 3
+[calls.swap_multi_hop]
+instructions = 4
+"#,
+            &["deposit", "swap_small", "swap_multi_leg", "swap_multi_hop"],
+        );
+        let caps: Vec<_> = f
+            .iter()
+            .map(|f| f.message.rsplit(" ").next().unwrap())
+            .collect();
+        assert_eq!(caps, ["1", "2", "3", "4"], "{f:?}");
+    }
+
+    #[test]
+    fn equally_specific_patterns_fail_naming_the_call() {
+        let budget = "[calls.\"swap_*\"]\nfee = 100\n[calls.\"*_fast\"]\nfee = 100\n";
+        let f = check_budget(budget, &["swap_fast", "swap_slow", "send_fast"]);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].kind, FindingKind::Failure);
+        assert!(
+            f[0].message.starts_with(
+                "`swap_fast` matches budget patterns `*_fast` and `swap_*` equally well"
+            ),
+            "{f:?}"
+        );
+
+        // An exact table, or a more specific pattern, settles the tie.
+        for table in ["swap_fast", "swap_f*"] {
+            let settled = format!("{budget}[calls.\"{table}\"]\nfee = 100\n");
+            let f = check_budget(&settled, &["swap_fast", "swap_slow", "send_fast"]);
+            assert!(f.is_empty(), "{f:?}");
+        }
     }
 }

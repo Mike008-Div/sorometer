@@ -107,6 +107,18 @@ write_bytes = 2_000
 
 The wildcard caps apply to calls without their own table. A named table fully replaces the wildcard caps for that call.
 
+A `*` inside a name matches any run of characters, so one table can cover a family of calls:
+
+```toml
+[calls."swap_*"]          # swap_small, swap_large
+instructions = 4_000_000
+
+[calls."swap_multi_*"]    # swap_multi_hop: more specific than swap_*
+instructions = 9_000_000
+```
+
+Each call uses one table: its exact name if there is one, otherwise the matching pattern with the most literal characters, otherwise `"*"`. If two patterns match a call equally well, the check fails and names the call and both patterns. A pattern that matches no call gives a warning.
+
 Caps can be plain integers or strings with units:
 - Byte metrics (`mem_bytes`, `read_bytes`, `write_bytes`, `events_bytes`): `B`, `KB`, `KiB`, `MB`, or `MiB` (for example, `write_bytes = "64 KiB"`).
 - `fee`: `stroops` or `XLM` (1 XLM = 10,000,000 stroops; fractional XLM such as `fee = "0.5 XLM"` is supported).

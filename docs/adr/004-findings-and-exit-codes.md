@@ -15,10 +15,11 @@ CI needs a yes or no, but not every signal should block a merge. A call at 85% o
 |---|---|
 | A metric over its network limit | Failure |
 | A metric over its budget cap | Failure |
+| Two budget patterns match a call equally well | Failure |
 | A metric grew more than `--tolerance` percent over the baseline (5 by default) | Failure |
 | A call failed when the scenario expected success, or succeeded when it set `expect = "error"` | Failure, or Warning with `--allow-errors` |
 | A metric at or above `--warn-at` percent of its network limit (80 by default) | Warning |
-| The budget names a call the scenario does not run | Warning |
+| The budget names a call the scenario does not run, or a pattern that matches none | Warning |
 | A call is new, or is in the baseline but no longer runs | Warning |
 
 Comparisons use integer percent, and a decrease never fails.
