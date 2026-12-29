@@ -6,7 +6,7 @@ Parses and validates `sorometer.toml` and the `type:value` argument syntax.
 
 | Path | What it holds |
 |---|---|
-| `crates/sorometer-core/src/scenario.rs` | `Scenario`, `LedgerSpec`, `TokenSpec`, `ContractSpec`, `Call`, `Expect`; `Scenario::load` and `parse`; validation of names, references, functions, arguments and `expect_error` |
+| `crates/sorometer-core/src/scenario.rs` | `Scenario`, `LedgerSpec`, `TokenSpec`, `ContractSpec`, `Call`, `Expect`; `Scenario::load` and `parse`; validation of names, references, functions, arguments and `expect_error`; `Scenario::warnings` for names nothing uses |
 | `crates/sorometer-core/src/args.rs` | `Arg`, `parse_arg`, `Arg::to_val` (conversion to a host `Val`), `is_symbol` |
 
 ## Rules
