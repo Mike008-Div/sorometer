@@ -39,6 +39,7 @@ The binary exits with:
 
 - Pipelines can rely on the exit codes, so they are kept stable.
 - With the baseline refreshed from `main` after every merge, a call can grow just under the tolerance in each of many pull requests. Budgets are the absolute cap for that.
+- Projects that want a clean report before merging can pass `--deny-warnings`, which makes any warning exit with 1. It is opt-in, so the default meaning of the exit codes does not change. It also covers failed calls that `--allow-errors` turned into warnings.
 - One tolerance applies to every metric. [#37](https://github.com/sorocon-labs/sorometer/issues/37) proposes one per metric.
 
 ## References
