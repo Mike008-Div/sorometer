@@ -11,6 +11,7 @@ CI, the docs site, the example contracts and contributor tooling.
 | `.github/workflows/security.yml` | `cargo audit` for the workspace and the examples |
 | `.github/workflows/malware-guard.yml`, `.github/scripts/malware-guard.sh` | Read-only scan of every pull request for known malware indicators |
 | `.github/workflows/cost-history.yml`, `.github/scripts/cost-history.py`, `.github/pages/cost-history/` | Cost history of the examples on `gh-pages`, charted per call over commits to `main` |
+| `.github/workflows/fuzz.yml`, `fuzz/` | Fuzz targets for the parsers, run weekly |
 | `.github/workflows/labeler.yml`, `.github/labeler.yml` | `module:*` labels on PRs |
 | `.github/workflows/issue-module-label.yml` | `module:*` label from the issue form's Module dropdown |
 | `examples/` | `counter`, `notes` and `vault` (cross-contract calls into a token) contracts, `sorometer.toml` and `budget.toml` |
@@ -41,6 +42,21 @@ To check a release locally before tagging:
 cargo package --workspace --locked
 cargo publish --workspace --locked --dry-run
 ```
+
+## Fuzz the parsers
+
+`fuzz/` has a [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) target for each parser that reads input from users: `parse_arg`, `scenario` and `budget`. The weekly workflow runs each for five minutes. To run one locally, on Linux or macOS (on Windows, use WSL or the dev container):
+
+```bash
+rustup toolchain install nightly
+cargo install --locked cargo-fuzz
+mkdir -p fuzz/corpus/scenario
+cargo +nightly fuzz run scenario fuzz/corpus/scenario fuzz/seeds/scenario -- -max_total_time=60
+```
+
+Inputs that reach new code are saved in `fuzz/corpus/`, which git ignores. `fuzz/seeds/` holds the committed examples to start from; add one there for a new key or argument type.
+
+A crash is saved in `fuzz/artifacts/`, or in the `crash-*` artifact of the workflow run. Repeat it with `cargo +nightly fuzz run scenario <file>`, fix the parser, and add the input to its tests.
 
 ## Build the docs site
 
