@@ -1,0 +1,224 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Scenario",
+  "type": "object",
+  "properties": {
+    "accounts": {
+      "description": "Accounts to generate, referred to as `@name` in arguments.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "calls": {
+      "description": "The calls to measure, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Call"
+      },
+      "minItems": 1
+    },
+    "contracts": {
+      "description": "Contracts to deploy from WASM, referred to as `@name`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ContractSpec"
+      }
+    },
+    "ledger": {
+      "description": "The ledger at the start.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/LedgerSpec"
+        }
+      ]
+    },
+    "tokens": {
+      "description": "Stellar Asset Contracts to deploy, referred to as `@name`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TokenSpec"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "calls"
+  ],
+  "definitions": {
+    "AdvanceSecondsInput": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*[0-9]+[smhd](\\s+[0-9]+[smhd])*\\s*$"
+        }
+      ]
+    },
+    "Amount": {
+      "description": "A mint amount as written: TOML integers stop at `i64::MAX`, so larger\nbalances are written as strings.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "string",
+          "pattern": "^_*[+-]?_*[0-9][0-9_]*$"
+        }
+      ]
+    },
+    "Call": {
+      "description": "A call to measure.",
+      "type": "object",
+      "properties": {
+        "advance_seconds": {
+          "description": "Time to move the ledger clock forward before each run: seconds, or a\nduration such as `\"30s\"` or `\"1d 12h\"`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AdvanceSecondsInput"
+            }
+          ]
+        },
+        "args": {
+          "description": "Arguments such as `u32:1`, `i128:1_000_000`, `symbol:hello` or `@alice`.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "contract": {
+          "description": "The contract or token to call.",
+          "type": "string"
+        },
+        "expect": {
+          "description": "Whether the call should succeed. `ok` unless `expect_error` is set.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Expect"
+            }
+          ]
+        },
+        "expect_error": {
+          "description": "Text the failure message must contain. Implies `expect = \"error\"`.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "function": {
+          "description": "Name of the contract function.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{1,32}$"
+        },
+        "name": {
+          "description": "Unique name; budgets and baselines refer to the call by it.",
+          "type": "string"
+        },
+        "repeat": {
+          "description": "Run the call this many times and measure the last run.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 1,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "contract",
+        "function"
+      ]
+    },
+    "ContractSpec": {
+      "type": "object",
+      "properties": {
+        "constructor": {
+          "description": "Constructor arguments, in the same `type:value` form as call arguments.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Unique among accounts, tokens and contracts.",
+          "type": "string"
+        },
+        "wasm": {
+          "description": "Path to the contract WASM, relative to the scenario file.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "wasm"
+      ]
+    },
+    "Expect": {
+      "oneOf": [
+        {
+          "description": "The call is expected to succeed.",
+          "type": "string",
+          "const": "ok"
+        },
+        {
+          "description": "The call is expected to fail; its failure path is what gets measured.",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "LedgerSpec": {
+      "type": "object",
+      "properties": {
+        "sequence": {
+          "description": "Ledger sequence at the start.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 1000,
+          "minimum": 0
+        },
+        "timestamp": {
+          "description": "Ledger time at the start, in Unix seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 1700000000,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "TokenSpec": {
+      "type": "object",
+      "properties": {
+        "admin": {
+          "description": "Account that administers the token; must be listed in `accounts`.",
+          "type": "string"
+        },
+        "mint": {
+          "description": "Balances to mint, by account name, in the token's smallest unit.\nEach is a TOML integer or, for amounts above `i64::MAX`, a string\nsuch as `\"100_000_000_000_000_000_000\"`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Amount"
+          },
+          "default": {}
+        },
+        "name": {
+          "description": "Unique among accounts, tokens and contracts.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "admin"
+      ]
+    }
+  }
+}
