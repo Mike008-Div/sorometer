@@ -15,7 +15,7 @@ Everyone taking part is expected to follow the
 | 3. Report | `crates/sorometer-report/src/model.rs`, `render.rs` | `module:report` | report model, JSON format, table and Markdown output |
 | 4. Budget | `crates/sorometer-report/src/budget.rs` | `module:budget` | network limit, budget and baseline checks |
 | 5. CLI | `crates/sorometer-cli` | `module:cli` | commands, flags, exit codes |
-| 6. Action | `action.yml` | `module:action` | the GitHub Action |
+| 6. Action | `action.yml`, `scripts/annotate.sh` | `module:action` | the GitHub Action |
 | 7. DevX | `.github/`, `docs/`, `examples/`, `book.toml`, `.typos.toml` | `module:devx` | CI, spell check, docs site, examples |
 
 The labeler applies the `module:*` label from the paths a PR touches (see

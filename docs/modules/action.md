@@ -7,6 +7,7 @@ The GitHub Action in `action.yml`: a composite action that downloads and verifie
 | Path | What it holds |
 |---|---|
 | `action.yml` | Inputs, outputs and steps |
+| `scripts/annotate.sh` | Prints an error or warning annotation for each finding in the log; CI tests this same script |
 | `.github/workflows/ci.yml` (`examples` job) | Runs the action on the example contracts on every pull request |
 
 ## Rules
