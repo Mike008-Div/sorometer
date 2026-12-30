@@ -503,7 +503,23 @@ fn find_closing_brace(s: &str) -> Option<usize> {
     None
 }
 
+/// How deep defaults may be nested, as in `${A:-${B:-c}}`. Each level is a
+/// recursive call, so without a limit a scenario could overflow the stack.
+const MAX_ENV_DEPTH: usize = 32;
+
 fn expand_str<F>(input: &str, context: &str, lookup: &mut F) -> Result<String, ScenarioError>
+where
+    F: FnMut(&str) -> Result<String, env::VarError>,
+{
+    expand_nested(input, context, lookup, 0)
+}
+
+fn expand_nested<F>(
+    input: &str,
+    context: &str,
+    lookup: &mut F,
+    depth: usize,
+) -> Result<String, ScenarioError>
 where
     F: FnMut(&str) -> Result<String, env::VarError>,
 {
@@ -558,7 +574,14 @@ where
                         name: name.to_string(),
                     });
                 };
-                out.push_str(&expand_str(default, context, lookup)?);
+                if depth == MAX_ENV_DEPTH {
+                    return Err(ScenarioError::InvalidEnvSyntax {
+                        context: context.to_string(),
+                        expr: name.to_string(),
+                        reason: format!("defaults are nested more than {MAX_ENV_DEPTH} deep"),
+                    });
+                }
+                out.push_str(&expand_nested(default, context, lookup, depth + 1)?);
             }
             Err(env::VarError::NotUnicode(_)) => {
                 return Err(ScenarioError::InvalidEnvUnicode {
@@ -876,6 +899,20 @@ args = ["@alice", "i128:${AMOUNT:-100}", "string:${NOTE:-${FALLBACK:-default not
             defaults.calls[0].args,
             vec!["@alice", "i128:100", "string:default note"]
         );
+    }
+
+    /// This used to overflow the stack, which no caller can catch.
+    #[test]
+    fn deeply_nested_defaults_are_an_error() {
+        let nested = |levels: usize| {
+            let text = format!("{}x{}", "${A:-".repeat(levels), "}".repeat(levels));
+            expand_str(&text, "call `a`", &mut |_| Err(env::VarError::NotPresent))
+        };
+        assert_eq!(nested(MAX_ENV_DEPTH).unwrap(), "x");
+        for levels in [MAX_ENV_DEPTH + 1, 10_000] {
+            let error = nested(levels).unwrap_err().to_string();
+            assert!(error.contains("nested more than 32 deep"), "{error}");
+        }
     }
 
     #[test]

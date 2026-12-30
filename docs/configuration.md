@@ -60,7 +60,7 @@ An account, token or contract that nothing refers to gets a warning on stderr be
 `contracts.wasm`, `contracts.constructor` arguments, and `calls.args` expand environment variables after the TOML is parsed (never in TOML keys, so a variable cannot alter the file's structure):
 
 - `${VAR}` expands `VAR` and fails with an error naming it if unset.
-- `${VAR:-default}` uses `default` when `VAR` is unset or empty (`default` may itself contain `${...}`).
+- `${VAR:-default}` uses `default` when `VAR` is unset or empty (`default` may itself contain `${...}`, up to 32 deep).
 - `$${` writes a literal `${` without expanding it.
 
 For example, in `sorometer.toml`:

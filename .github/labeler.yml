@@ -41,6 +41,7 @@
           - ".github/**"
           - "docs/**"
           - "examples/**"
+          - "fuzz/**"
           - "book.toml"
           - ".typos.toml"
           - "CONTRIBUTING.md"

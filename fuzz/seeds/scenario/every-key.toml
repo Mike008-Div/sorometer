@@ -1,0 +1,32 @@
+accounts = ["alice", "bob"]
+
+[ledger]
+timestamp = 1_700_000_000
+sequence = 1_000
+
+[[tokens]]
+name = "usdc"
+admin = "alice"
+mint = { alice = "100_000_000_000_000_000_000", bob = 5 }
+
+[[contracts]]
+name = "vault"
+wasm = "${WASM_DIR:-target/wasm32v1-none/release}/vault.wasm"
+constructor = ["@usdc", "i128:${CAP:-1_000_000}", "string:$${kept}"]
+
+[[calls]]
+name = "deposit"
+contract = "vault"
+function = "deposit"
+args = ["@alice", "i128:1_000"]
+repeat = 3
+advance_seconds = "1d 12h"
+expect = "ok"
+
+[[calls]]
+name = "withdraw too much"
+contract = "vault"
+function = "withdraw"
+args = ["@bob", "i128:1_000_000"]
+advance_seconds = 30
+expect_error = "Error(Contract, #3)"

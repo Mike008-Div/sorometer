@@ -37,6 +37,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Baseline checks warn about calls that are new or no longer run, so a renamed call cannot silently drop out of regression checking.
 
 ### Fixed
+- A `bytes:` argument with a character that is not a hex digit is an error, instead of a crash for some characters. A sign, as in `bytes:+1`, is no longer accepted.
+- Environment variable defaults nested more than 32 deep in a scenario are an error, instead of overflowing the stack.
 - Unknown scenario references suggest the closest defined name when it is within two edits.
 - `advance_seconds` values that would push the ledger clock or sequence past their maximum stop the run with an error naming the call, instead of panicking or wrapping around.
 - `--warn-at` only accepts 1 to 100; `0` used to warn on every metric and values over 100 never warned.
