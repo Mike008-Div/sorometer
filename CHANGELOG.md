@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 - Environment variable expansion (`${VAR}`, `${VAR:-default}`, and `$${` for a literal `${`) in `contracts.wasm`, `contracts.constructor`, and `calls.args`, evaluated after TOML parsing.
 - Spell check job in CI using `typos` with an allow-list in `.typos.toml` for Soroban and project terms.
+- Test coverage job in CI: a table for each file in the job summary and an `lcov` artifact, without a minimum. `docs/modules/devx.md` explains how to run it locally.
 - `Measurement.elapsed_ms` records wall-clock milliseconds for each measured call in JSON reports (with `#[serde(default)]` so older reports still load), and `--time` shows a `Time (ms)` column in table and Markdown output. Excluded from `METRICS`, budgets, and baseline checks. Library users get `RenderOptions`, `render_with_options`, and `render_diff_with_options`.
 - `advance_seconds` accepts durations such as `"2h"` or `"1d 12h"` as well as a number of seconds.
 - `sorometer compare --budget <file>` applies a budget file to two saved reports, like `run --budget`.

@@ -6,7 +6,7 @@ CI, the docs site, the example contracts and contributor tooling.
 
 | Path | What it holds |
 |---|---|
-| `.github/workflows/ci.yml` | fmt, clippy and tests; example contracts built and profiled through the action; docs site build |
+| `.github/workflows/ci.yml` | fmt, clippy and tests; test coverage; example contracts built and profiled through the action; docs site build |
 | `.github/workflows/release.yml` | Release binaries for five targets and `SHA256SUMS`, and the crates published to crates.io, on a `v*` tag; a dry run of the builds on pull requests that change it |
 | `.github/workflows/security.yml` | `cargo audit` for the workspace and the examples |
 | `.github/workflows/malware-guard.yml`, `.github/scripts/malware-guard.sh` | Read-only scan of every pull request for known malware indicators |
@@ -15,6 +15,17 @@ CI, the docs site, the example contracts and contributor tooling.
 | `.github/workflows/issue-module-label.yml` | `module:*` label from the issue form's Module dropdown |
 | `examples/` | `counter`, `notes` and `vault` (cross-contract calls into a token) contracts, `sorometer.toml` and `budget.toml` |
 | `book.toml`, `docs/` | The documentation site (mdBook) |
+
+## Test coverage
+
+The `Test coverage` job in CI runs the tests with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov). The job summary has a table with the coverage of each file, and the `coverage-lcov` artifact has every line. It only reports: there is no minimum to reach. To run it locally:
+
+```bash
+rustup component add llvm-tools
+cargo install --locked cargo-llvm-cov
+cargo llvm-cov --workspace           # the table
+cargo llvm-cov --workspace --open    # every line, in the browser
+```
 
 ## Cut a release
 
