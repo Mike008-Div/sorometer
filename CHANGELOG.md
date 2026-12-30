@@ -21,6 +21,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - `sorometer run` and `sorometer compare` accept `--sort <metric>` to order table and Markdown rows largest-first (JSON keeps scenario order). Library users get `render_sorted` and `render_diff_sorted`.
 - Budget files support `[calls."*"]` caps for calls without a named budget table.
 - Budget files accept `*` inside call names, such as `[calls."swap_*"]`. A call uses its exact table, then the matching pattern with the most literal text, then `"*"`; two equally specific matches fail the check.
+- JSON Schemas for `sorometer.toml` and budget files in `schemas/`, so editors with Taplo (such as VS Code with Even Better TOML) complete and check keys, units and durations. `docs/configuration.md` shows the `#:schema` line.
 - The crates are published to crates.io on each `v*` tag, so `cargo install --locked sorometer-cli` works and other tools can depend on `sorometer-report`. Each crate has a README, categories and keywords, and CI checks that every crate packages.
 - `sorometer compare` shows each call against the baseline: the before and after value of every column with the change in tenths of a percent, calls that are new or removed, and a summary line. Improvements show as well as regressions. Library users get `render_diff`.
 - Release workflow: a `v*` tag builds `sorometer` for Linux (x86_64, arm64), macOS (Apple silicon, Intel) and Windows (x86_64) and attaches the archives and a `SHA256SUMS` file to the GitHub release.

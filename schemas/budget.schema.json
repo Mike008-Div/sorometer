@@ -1,0 +1,136 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Budget",
+  "description": "Caps for the calls of a scenario.",
+  "type": "object",
+  "properties": {
+    "calls": {
+      "description": "Caps by call name. A `*` in a name matches any run of characters.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "events_bytes": {
+            "description": "Cap: bytes, or a string such as \"64 KiB\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*|[0-9]+(_[0-9]+)*(\\.[0-9]+(_[0-9]+)*)?\\s*(B|KB|KiB|MB|MiB))\\s*$"
+              }
+            ]
+          },
+          "fee": {
+            "description": "Cap: stroops, or a string such as \"0.5 XLM\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*|[0-9]+(_[0-9]+)*(\\.[0-9]+(_[0-9]+)*)?\\s*(stroops|XLM))\\s*$"
+              }
+            ]
+          },
+          "instructions": {
+            "description": "Cap: an integer, or a string such as \"2_000_000\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*)\\s*$"
+              }
+            ]
+          },
+          "ledger_entries": {
+            "description": "Cap: an integer, or a string such as \"2_000_000\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*)\\s*$"
+              }
+            ]
+          },
+          "mem_bytes": {
+            "description": "Cap: bytes, or a string such as \"64 KiB\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*|[0-9]+(_[0-9]+)*(\\.[0-9]+(_[0-9]+)*)?\\s*(B|KB|KiB|MB|MiB))\\s*$"
+              }
+            ]
+          },
+          "read_bytes": {
+            "description": "Cap: bytes, or a string such as \"64 KiB\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*|[0-9]+(_[0-9]+)*(\\.[0-9]+(_[0-9]+)*)?\\s*(B|KB|KiB|MB|MiB))\\s*$"
+              }
+            ]
+          },
+          "read_entries": {
+            "description": "Cap: an integer, or a string such as \"2_000_000\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*)\\s*$"
+              }
+            ]
+          },
+          "write_bytes": {
+            "description": "Cap: bytes, or a string such as \"64 KiB\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*|[0-9]+(_[0-9]+)*(\\.[0-9]+(_[0-9]+)*)?\\s*(B|KB|KiB|MB|MiB))\\s*$"
+              }
+            ]
+          },
+          "write_entries": {
+            "description": "Cap: an integer, or a string such as \"2_000_000\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*([0-9]+(_[0-9]+)*)\\s*$"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

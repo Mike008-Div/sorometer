@@ -16,7 +16,7 @@ Everyone taking part is expected to follow the
 | 4. Budget | `crates/sorometer-report/src/budget.rs` | `module:budget` | network limit, budget and baseline checks |
 | 5. CLI | `crates/sorometer-cli` | `module:cli` | commands, flags, exit codes |
 | 6. Action | `action.yml`, `scripts/annotate.sh` | `module:action` | the GitHub Action |
-| 7. DevX | `.github/`, `docs/`, `examples/`, `book.toml`, `.typos.toml` | `module:devx` | CI, spell check, docs site, examples |
+| 7. DevX | `.github/`, `docs/`, `examples/`, `crates/sorometer-schema`, `schemas/`, `book.toml`, `.typos.toml` | `module:devx` | CI, spell check, docs site, examples |
 
 The labeler applies the `module:*` label from the paths a PR touches (see
 `.github/labeler.yml`), and each module has a page in
@@ -83,6 +83,14 @@ cargo run -p sorometer-cli -- run -c examples/sorometer.toml --budget examples/b
 The dev container (`.devcontainer/`, also used by Codespaces) installs the
 target, the Stellar CLI version CI uses and mdBook. When CI moves to a new
 Stellar CLI, update `STELLAR_CLI_VERSION` in `.devcontainer/setup.sh` too.
+
+The JSON Schemas in `schemas/` come from the types that read the files. After a
+change to the scenario or budget format, write them again and commit them, or
+the tests fail:
+
+```sh
+cargo run -p sorometer-schema
+```
 
 ## Changelog
 

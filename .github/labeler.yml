@@ -43,6 +43,8 @@
           - "examples/**"
           - "fuzz/**"
           - "book.toml"
+          - "crates/sorometer-schema/**"
+          - "schemas/**"
           - ".typos.toml"
           - "CONTRIBUTING.md"
           - "ISSUES.md"

@@ -137,6 +137,24 @@ Caps can be plain integers or strings with units:
 | `events_bytes` | Size of contract events emitted |
 | `fee` | Estimated fee in stroops |
 
+## Editor support
+
+`schemas/` has a JSON Schema for each file. With one, an editor completes keys, shows what they mean, and marks a wrong key, type or unit while you type. Put this line at the top of the file:
+
+```toml
+#:schema https://raw.githubusercontent.com/sorocon-labs/sorometer/main/schemas/scenario.schema.json
+```
+
+For a budget file:
+
+```toml
+#:schema https://raw.githubusercontent.com/sorocon-labs/sorometer/main/schemas/budget.schema.json
+```
+
+[Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) for VS Code and other editors with [Taplo](https://taplo.tamasfe.dev) read it. For sorometer the line is a comment. `taplo lint sorometer.toml` does the same check in a terminal.
+
+A schema checks each value by itself. Whether a name is defined, an argument fits its type or a function exists is only checked by `sorometer run`.
+
 ## Output flags
 
 | Flag | Default | Purpose |

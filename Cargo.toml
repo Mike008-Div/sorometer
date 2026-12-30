@@ -4,6 +4,7 @@ members = [
     "crates/sorometer-core",
     "crates/sorometer-report",
     "crates/sorometer-cli",
+    "crates/sorometer-schema",
 ]
 # The example contracts build to WASM with `stellar contract build` and have
 # their own workspace (examples/Cargo.toml).
@@ -29,3 +30,4 @@ serde_json = "1"
 toml = "1"
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
+schemars = "1"

@@ -14,8 +14,10 @@ use crate::args::{is_symbol, parse_arg, Arg, ArgError};
 // === Types
 
 #[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
+    /// The ledger at the start.
     #[serde(default)]
     pub ledger: LedgerSpec,
     /// Accounts to generate, referred to as `@name` in arguments.
@@ -24,8 +26,11 @@ pub struct Scenario {
     /// Stellar Asset Contracts to deploy, referred to as `@name`.
     #[serde(default)]
     pub tokens: Vec<TokenSpec>,
+    /// Contracts to deploy from WASM, referred to as `@name`.
     #[serde(default)]
     pub contracts: Vec<ContractSpec>,
+    /// The calls to measure, in order.
+    #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub calls: Vec<Call>,
     /// Directory the scenario was loaded from; WASM paths are relative to it.
     #[serde(skip)]
@@ -33,10 +38,13 @@ pub struct Scenario {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct LedgerSpec {
+    /// Ledger time at the start, in Unix seconds.
     #[serde(default = "LedgerSpec::default_timestamp")]
     pub timestamp: u64,
+    /// Ledger sequence at the start.
     #[serde(default = "LedgerSpec::default_sequence")]
     pub sequence: u32,
 }
@@ -60,8 +68,10 @@ impl Default for LedgerSpec {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct TokenSpec {
+    /// Unique among accounts, tokens and contracts.
     pub name: String,
     /// Account that administers the token; must be listed in `accounts`.
     pub admin: String,
@@ -69,16 +79,24 @@ pub struct TokenSpec {
     /// Each is a TOML integer or, for amounts above `i64::MAX`, a string
     /// such as `"100_000_000_000_000_000_000"`.
     #[serde(default, deserialize_with = "mint_amounts")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, Amount>"))]
     pub mint: BTreeMap<String, i128>,
 }
 
 /// A mint amount as written: TOML integers stop at `i64::MAX`, so larger
 /// balances are written as strings.
 #[derive(Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
 enum Amount {
     Int(i64),
-    Text(String),
+    Text(
+        #[cfg_attr(
+            feature = "schema",
+            schemars(regex(pattern = r"^_*[+-]?_*[0-9][0-9_]*$"))
+        )]
+        String,
+    ),
 }
 
 fn mint_amounts<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, i128>, D::Error> {
@@ -99,8 +117,10 @@ fn mint_amounts<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, i128
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ContractSpec {
+    /// Unique among accounts, tokens and contracts.
     pub name: String,
     /// Path to the contract WASM, relative to the scenario file.
     pub wasm: PathBuf,
@@ -110,8 +130,10 @@ pub struct ContractSpec {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Expect {
+    /// The call is expected to succeed.
     #[default]
     Ok,
     /// The call is expected to fail; its failure path is what gets measured.
@@ -119,6 +141,7 @@ pub enum Expect {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(try_from = "CallRaw")]
 pub struct Call {
     /// Unique name; budgets and baselines refer to the call by it.
@@ -142,30 +165,58 @@ pub struct Call {
     pub expect_error: Option<String>,
 }
 
+/// `Call` as written in the file. Its comments are the descriptions in the
+/// JSON Schema.
 #[derive(Deserialize)]
+#[cfg_attr(
+    feature = "schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "Call", description = "A call to measure.")
+)]
 #[serde(deny_unknown_fields)]
 struct CallRaw {
+    /// Unique name; budgets and baselines refer to the call by it.
     name: String,
+    /// The contract or token to call.
     contract: String,
+    /// Name of the contract function.
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = r"^[A-Za-z0-9_]{1,32}$")))]
     function: String,
+    /// Arguments such as `u32:1`, `i128:1_000_000`, `symbol:hello` or `@alice`.
     #[serde(default)]
     args: Vec<String>,
+    /// Run the call this many times and measure the last run.
     #[serde(default = "Call::default_repeat")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
     repeat: u32,
+    /// Time to move the ledger clock forward before each run: seconds, or a
+    /// duration such as `"30s"` or `"1d 12h"`.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "AdvanceSecondsInput"))]
     advance_seconds: Option<AdvanceSecondsInput>,
-    /// `None` when the key is left out, so `expect_error` can imply an error.
+    /// Whether the call should succeed. `ok` unless `expect_error` is set.
+    // `None` when the key is left out, so `expect_error` can imply an error.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Expect"))]
     expect: Option<Expect>,
+    /// Text the failure message must contain. Implies `expect = "error"`.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "String", regex(pattern = r"\S")))]
     expect_error: Option<String>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
 enum AdvanceSecondsInput {
     Integer(u64),
-    Duration(String),
+    Duration(
+        #[cfg_attr(
+            feature = "schema",
+            schemars(regex(pattern = r"^\s*[0-9]+[smhd](\s+[0-9]+[smhd])*\s*$"))
+        )]
+        String,
+    ),
 }
 
 impl Call {
