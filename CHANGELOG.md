@@ -18,6 +18,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - `sorometer run` and `sorometer compare` accept `--deny-warnings`: any warning makes the exit code 1, and the output says the warnings were treated as failures.
 - Cost history: every push to `main` appends the example report to `cost-history/history.json` on `gh-pages`, with a page charting each call's instructions and fee over commits. `docs/cost-history.md` explains how to do the same in your project.
 - The GitHub Action adds an error or warning annotation for each finding, caches the compiled `sorometer` binary between runs, and can take its baseline from a branch with the `baseline-from-branch`, `baseline-artifact` and `github-token` inputs.
+- CI runs the GitHub Action on macOS and Windows runners as well as on Linux, and `docs/modules/action.md` lists the supported runners.
 - `sorometer run` and `sorometer compare` accept `--sort <metric>` to order table and Markdown rows largest-first (JSON keeps scenario order). Library users get `render_sorted` and `render_diff_sorted`.
 - Budget files support `[calls."*"]` caps for calls without a named budget table.
 - Budget files accept `*` inside call names, such as `[calls."swap_*"]`. A call uses its exact table, then the matching pattern with the most literal text, then `"*"`; two equally specific matches fail the check.
