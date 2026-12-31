@@ -117,7 +117,8 @@ fn value_i128(metric: Metric, n: i128, human_bytes: bool) -> String {
 fn cell(report: &Report, metric: Metric, n: i64, human_bytes: bool) -> String {
     match metric.limit(&report.limits) {
         Some(limit) if limit > 0 => {
-            format!("{} ({}%)", value(metric, n, human_bytes), n * 100 / limit)
+            let pct = i128::from(n) * 100 / i128::from(limit);
+            format!("{} ({pct}%)", value(metric, n, human_bytes))
         }
         _ => value(metric, n, human_bytes),
     }
