@@ -160,6 +160,7 @@ jobs:
           config: sorometer.toml
           budget: budget.toml
           output: sorometer-report.json
+          upload: "false"
       - name: The report was written in the working directory
         run: |
           test -s examples/sorometer-report.json
