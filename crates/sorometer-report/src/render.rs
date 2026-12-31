@@ -74,6 +74,11 @@ fn thousands_i128(n: i128) -> String {
     }
 }
 
+#[cfg(test)]
+fn human_size(n: i64) -> String {
+    human_size_i128(i128::from(n))
+}
+
 fn human_size_i128(n: i128) -> String {
     const UNITS: [&str; 7] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
     let magnitude = n.unsigned_abs();
